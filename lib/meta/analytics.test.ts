@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
+  averageDailyMetaSpend,
+  calendarDaysInMetaRange,
   calculateMetaTotals,
   classifyMetaCampaign,
   deduplicateMetaMetrics,
@@ -33,6 +35,13 @@ test("aggregates KPIs with safe cost calculations", () => {
 test("filters exact dates and compares the previous equivalent period", () => {
   assert.deepEqual(previousEquivalentRange({ start: "2026-07-20", end: "2026-07-26" }), { start: "2026-07-13", end: "2026-07-19" });
   assert.equal(filterMetaMetrics([metric({ metricDate: "2026-07-19" }), metric({ id: "2", metricDate: "2026-07-20" })], { start: "2026-07-20", end: "2026-07-26" }).length, 1);
+});
+
+test("calculates average daily spend over every calendar day in the selected range", () => {
+  assert.equal(calendarDaysInMetaRange({ start: "2026-07-01", end: "2026-07-30" }), 30);
+  assert.equal(averageDailyMetaSpend(1791.03, { start: "2026-07-01", end: "2026-07-30" }), 59.701);
+  assert.equal(averageDailyMetaSpend(0, { start: "2026-07-01", end: "2026-07-30" }), 0);
+  assert.equal(averageDailyMetaSpend(100, { start: "2026-07-30", end: "2026-07-01" }), 0);
 });
 
 test("uses the latest duplicate campaign-day row once", () => {

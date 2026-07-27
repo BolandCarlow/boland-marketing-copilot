@@ -138,6 +138,19 @@ export function previousEquivalentRange(range: MetaDateRange): MetaDateRange {
   return { start: isoDate(previousStart), end: isoDate(previousEnd) };
 }
 
+/** Calendar days are intentional: days without spend still count in the average. */
+export function calendarDaysInMetaRange(range: MetaDateRange) {
+  const start = dateAtUtc(range.start);
+  const end = dateAtUtc(range.end);
+  const days = Math.floor((end.getTime() - start.getTime()) / 86_400_000) + 1;
+  return Number.isFinite(days) && days > 0 ? days : 0;
+}
+
+export function averageDailyMetaSpend(totalSpend: number, range: MetaDateRange) {
+  const days = calendarDaysInMetaRange(range);
+  return days > 0 && Number.isFinite(totalSpend) ? totalSpend / days : 0;
+}
+
 export function filterMetaMetrics(rows: readonly MetaMetric[], range: MetaDateRange) {
   return deduplicateMetaMetrics(rows).filter((row) => row.metricDate >= range.start && row.metricDate <= range.end);
 }
