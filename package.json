@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "eslint .",
     "test:ga4-classification": "node --experimental-strip-types --test lib/ga4/page-classification.test.ts lib/ga4/display.test.ts lib/ga4/location.test.ts lib/ga4/page-interest-table.test.ts",
-    "test:meta-connection": "node --experimental-strip-types --test app/dashboard/settings/integrations/meta-ads/meta-ads-connection-model.test.ts"
+    "test:meta-connection": "node --experimental-strip-types --test app/dashboard/settings/integrations/meta-ads/meta-ads-connection-model.test.ts",
+    "test:meta-analytics": "node --experimental-strip-types --test lib/meta/analytics.test.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.2",

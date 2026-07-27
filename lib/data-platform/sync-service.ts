@@ -110,13 +110,14 @@ async function persistAdMetric(provider: ProviderId, record: AdMetric) {
       }, { onConflict: "source_id,external_campaign_id,metric_date" })
     : await admin.from("meta_ads_metrics").upsert({
         ...shared,
+        ad_account_id: record.adAccountId ?? null,
         reach: record.reach ?? 0,
         leads: record.leads ?? 0,
         link_clicks: record.linkClicks ?? 0,
         ctr: record.ctr ?? 0,
         cpc: record.cpc ?? 0,
         cpm: record.cpm ?? 0
-      }, { onConflict: "source_id,external_campaign_id,metric_date" });
+      }, { onConflict: "source_id,ad_account_id,external_campaign_id,metric_date" });
   if (result.error) throw result.error;
 
   const { error: spendError } = await admin.from("marketing_spend").upsert({

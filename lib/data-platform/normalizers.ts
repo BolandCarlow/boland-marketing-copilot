@@ -33,6 +33,7 @@ export type AdMetric = {
   ctr?: number;
   cpc?: number;
   cpm?: number;
+  adAccountId?: string;
   rawPayload: InputRecord;
 };
 
@@ -115,6 +116,7 @@ function normalizeAdMetric(record: InputRecord, kind: AdMetric["kind"]): AdMetri
     ctr: number(record, "ctr"),
     cpc: number(record, "cpc"),
     cpm: number(record, "cpm"),
+    adAccountId: text(record, "adAccountId"),
     rawPayload: record
   };
 }

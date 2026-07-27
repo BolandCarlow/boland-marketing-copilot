@@ -65,7 +65,8 @@ export async function syncMetaAdsConnection(connection: MetaSyncConnection, trig
 
   let recordsReceived = 0;
   try {
-    const records = await getMetaInsights(decryptMetaCredential(connection.encryptedAccessToken), connection.adAccountId);
+    const records = (await getMetaInsights(decryptMetaCredential(connection.encryptedAccessToken), connection.adAccountId))
+      .map((record) => ({ ...record, adAccountId: connection.adAccountId }));
     recordsReceived = records.length;
     const recordsProcessed = await syncProviderRecords("meta-ads", records);
     const completedAt = new Date().toISOString();
