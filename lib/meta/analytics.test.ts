@@ -16,7 +16,7 @@ import { isMetaCampaignActive, metaCampaignLifecycle } from "./campaign-status.t
 
 const metric = (changes: Partial<MetaMetric> = {}): MetaMetric => ({
   id: "1", externalCampaignId: "campaign-1", campaignName: "Škoda Enyaq", campaignStatus: "active", metricDate: "2026-07-20",
-  impressions: 1_000, reach: 800, clicks: 50, spend: 100, leads: 4, linkClicks: 40, ctr: 5, cpc: 2, cpm: 100, updatedAt: "2026-07-21T10:00:00Z", ...changes
+  impressions: 1_000, reach: 800, clicks: 50, spend: 100, linkClicks: 40, ctr: 5, cpc: 2, cpm: 100, updatedAt: "2026-07-21T10:00:00Z", ...changes
 });
 
 test("classifies campaigns case-insensitively and keeps used Škoda as Used Cars", () => {
@@ -26,9 +26,9 @@ test("classifies campaigns case-insensitively and keeps used Škoda as Used Cars
 });
 
 test("aggregates KPIs with safe cost calculations", () => {
-  const totals = calculateMetaTotals([metric(), metric({ id: "2", externalCampaignId: "campaign-2", spend: 50, clicks: 0, leads: 0, impressions: 0 })]);
-  assert.equal(totals.spend, 150); assert.equal(totals.leads, 4); assert.equal(totals.costPerLead, 37.5);
-  assert.equal(calculateMetaTotals([metric({ spend: 0, clicks: 0, impressions: 0, leads: 0 })]).costPerLead, null);
+  const totals = calculateMetaTotals([metric(), metric({ id: "2", externalCampaignId: "campaign-2", spend: 50, clicks: 0, impressions: 0 })]);
+  assert.equal(totals.spend, 150); assert.equal(totals.cpc, 3);
+  assert.equal(calculateMetaTotals([metric({ spend: 0, clicks: 0, impressions: 0 })]).cpc, null);
   assert.equal(percentageChange(100, 0), null);
 });
 

@@ -16,7 +16,6 @@ export const META_BRAND_COLOURS: Record<MetaBrand, string> = {
 export const META_INSIGHT_THRESHOLDS = {
   minimumSpendForAttention: 100,
   minimumImpressionsForCtr: 1_000,
-  minimumLeadsForCostPerLead: 2,
   minimumSpendForBrandInsight: 100,
   lowCtrForAttention: 0.5,
   highCpcForAttention: 3
@@ -32,7 +31,6 @@ export type MetaMetric = {
   reach: number;
   clicks: number;
   spend: number;
-  leads: number;
   linkClicks: number;
   ctr: number;
   cpc: number;
@@ -46,11 +44,9 @@ export type MetaTotals = {
   reach: number;
   clicks: number;
   linkClicks: number;
-  leads: number;
   ctr: number | null;
   cpc: number | null;
   cpm: number | null;
-  costPerLead: number | null;
 };
 
 export type MetaDateRange = { start: string; end: string };
@@ -63,7 +59,6 @@ export type CampaignPerformance = MetaTotals & {
   originalCampaignName: string;
   previous: MetaTotals;
   spendChange: number | null;
-  leadsChange: number | null;
 };
 
 export type BrandPerformance = MetaTotals & {
@@ -73,7 +68,6 @@ export type BrandPerformance = MetaTotals & {
   ctrChange: number | null;
 };
 
-const zeroTotals = (): MetaTotals => ({ spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0, leads: 0, ctr: null, cpc: null, cpm: null, costPerLead: null });
 const finite = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
 const dateAtUtc = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const isoDate = (value: Date) => value.toISOString().slice(0, 10);
@@ -158,28 +152,26 @@ export function filterMetaMetrics(rows: readonly MetaMetric[], range: MetaDateRa
 export function calculateMetaTotals(rows: readonly MetaMetric[]): MetaTotals {
   const totals = rows.reduce((current, row) => ({
     spend: current.spend + finite(row.spend), impressions: current.impressions + finite(row.impressions), reach: current.reach + finite(row.reach),
-    clicks: current.clicks + finite(row.clicks), linkClicks: current.linkClicks + finite(row.linkClicks), leads: current.leads + finite(row.leads)
-  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0, leads: 0 });
+    clicks: current.clicks + finite(row.clicks), linkClicks: current.linkClicks + finite(row.linkClicks)
+  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0 });
   return {
     ...totals,
     ctr: totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null,
     cpc: totals.clicks > 0 ? totals.spend / totals.clicks : null,
-    cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null,
-    costPerLead: totals.leads > 0 ? totals.spend / totals.leads : null
+    cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null
   };
 }
 
 function combineMetaTotals(rows: readonly MetaTotals[]): MetaTotals {
   const totals = rows.reduce((current, row) => ({
     spend: current.spend + row.spend, impressions: current.impressions + row.impressions, reach: current.reach + row.reach,
-    clicks: current.clicks + row.clicks, linkClicks: current.linkClicks + row.linkClicks, leads: current.leads + row.leads
-  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0, leads: 0 });
+    clicks: current.clicks + row.clicks, linkClicks: current.linkClicks + row.linkClicks
+  }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0 });
   return {
     ...totals,
     ctr: totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null,
     cpc: totals.clicks > 0 ? totals.spend / totals.clicks : null,
-    cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null,
-    costPerLead: totals.leads > 0 ? totals.spend / totals.leads : null
+    cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null
   };
 }
 
@@ -197,7 +189,7 @@ export function campaignPerformance(currentRows: readonly MetaMetric[], previous
     return {
       campaignId, campaignName: cleanCampaignName(sample.campaignName), originalCampaignName: sample.campaignName,
       campaignStatus: sample.campaignStatus, brand: classifyMetaCampaign(sample.campaignName), ...totals, previous,
-      spendChange: percentageChange(totals.spend, previous.spend), leadsChange: percentageChange(totals.leads, previous.leads)
+      spendChange: percentageChange(totals.spend, previous.spend)
     } satisfies CampaignPerformance;
   }).sort((left, right) => right.spend - left.spend || left.campaignName.localeCompare(right.campaignName, "en"));
 }
@@ -212,7 +204,7 @@ export function brandPerformance(campaigns: readonly CampaignPerformance[]) {
   }).sort((left, right) => right.spend - left.spend || left.brand.localeCompare(right.brand, "en"));
 }
 
-export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "leads" | "ctr") {
+export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "ctr") {
   const grouped = new Map<string, MetaMetric[]>();
   for (const row of rows) grouped.set(row.metricDate, [...(grouped.get(row.metricDate) ?? []), row]);
   return [...grouped.entries()].map(([date, values]) => {
@@ -223,12 +215,11 @@ export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "l
 
 export function metaInsights(campaigns: readonly CampaignPerformance[], brands: readonly BrandPerformance[]) {
   const insights: string[] = [];
-  const efficientBrands = brands.filter((brand) => brand.leads >= META_INSIGHT_THRESHOLDS.minimumLeadsForCostPerLead && brand.costPerLead !== null);
-  const lowestCpl = [...efficientBrands].sort((left, right) => (left.costPerLead ?? Infinity) - (right.costPerLead ?? Infinity))[0];
-  if (lowestCpl) insights.push(`${lowestCpl.brand} generated the lowest cost per lead in the selected period.`);
-  const spendLeader = brands.find((brand) => brand.spend >= META_INSIGHT_THRESHOLDS.minimumSpendForBrandInsight && (brand.spendShare ?? 0) >= 0.1);
-  if (spendLeader) insights.push(`${spendLeader.brand} accounted for ${Math.round((spendLeader.spendShare ?? 0) * 100)}% of Meta spend.`);
-  const zeroResultCampaigns = campaigns.filter((campaign) => campaign.spend >= META_INSIGHT_THRESHOLDS.minimumSpendForAttention && campaign.leads === 0);
-  if (zeroResultCampaigns.length) insights.push(`${zeroResultCampaigns.length} campaign${zeroResultCampaigns.length === 1 ? "" : "s"} spent more than €${META_INSIGHT_THRESHOLDS.minimumSpendForAttention} without recording a lead.`);
+  const largestSpendBrand = brands.find((brand) => brand.spend >= META_INSIGHT_THRESHOLDS.minimumSpendForBrandInsight && (brand.spendShare ?? 0) >= 0.1);
+  if (largestSpendBrand) insights.push(`${largestSpendBrand.brand} accounted for ${Math.round((largestSpendBrand.spendShare ?? 0) * 100)}% of Meta spend.`);
+  const strongestCtr = [...campaigns].filter((campaign) => campaign.impressions >= META_INSIGHT_THRESHOLDS.minimumImpressionsForCtr && campaign.ctr !== null).sort((left, right) => (right.ctr ?? 0) - (left.ctr ?? 0))[0];
+  if (strongestCtr) insights.push(`${strongestCtr.campaignName} delivered the strongest CTR among campaigns with meaningful reach.`);
+  const largestReachBrand = [...brands].sort((left, right) => right.reach - left.reach)[0];
+  if (largestReachBrand?.reach) insights.push(`${largestReachBrand.brand} reached the largest audience in the selected period.`);
   return insights;
 }
