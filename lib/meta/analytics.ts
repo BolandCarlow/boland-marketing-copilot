@@ -51,6 +51,17 @@ export type MetaTotals = {
 
 export type MetaDateRange = { start: string; end: string };
 
+export const META_TREND_METRICS = ["spend", "impressions", "linkClicks", "ctr"] as const;
+export type MetaTrendMetric = (typeof META_TREND_METRICS)[number];
+
+export type MetaDailyBreakdown = {
+  date: string;
+  spend: number;
+  impressions: number;
+  linkClicks: number;
+  ctr: number;
+};
+
 export type CampaignPerformance = MetaTotals & {
   campaignId: string;
   campaignName: string;
@@ -209,13 +220,47 @@ export function brandPerformance(campaigns: readonly CampaignPerformance[]) {
   }).sort((left, right) => right.spend - left.spend || left.brand.localeCompare(right.brand, "en"));
 }
 
-export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "impressions" | "linkClicks" | "ctr") {
+/** Daily data is shared by the chart and the expandable daily breakdown. */
+export function metaDailyBreakdown(rows: readonly MetaMetric[]): MetaDailyBreakdown[] {
   const grouped = new Map<string, MetaMetric[]>();
   for (const row of rows) grouped.set(row.metricDate, [...(grouped.get(row.metricDate) ?? []), row]);
   return [...grouped.entries()].map(([date, values]) => {
     const totals = calculateMetaTotals(values);
-    return { date, value: metric === "ctr" ? totals.ctr ?? 0 : totals[metric] };
+    return { date, spend: totals.spend, impressions: totals.impressions, linkClicks: totals.linkClicks, ctr: totals.ctr ?? 0 };
   }).sort((left, right) => left.date.localeCompare(right.date));
+}
+
+export function metaDailyTrend(rows: readonly MetaMetric[], metric: MetaTrendMetric) {
+  return metaDailyBreakdown(rows).map((row) => ({ date: row.date, value: row[metric] }));
+}
+
+export function formatMetaTrendValue(metric: MetaTrendMetric, value: number | null | undefined) {
+  if (value === null || value === undefined) return "—";
+  const safeValue = Number(value);
+  if (!Number.isFinite(safeValue)) return "—";
+  if (metric === "spend") return new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR", maximumFractionDigits: 2 }).format(safeValue);
+  if (metric === "ctr") return `${safeValue.toFixed(1)}%`;
+  return new Intl.NumberFormat("en-IE", { maximumFractionDigits: 0 }).format(safeValue);
+}
+
+export function formatMetaTrendDate(date: string, compact = false) {
+  const parsed = new Date(`${date}T00:00:00.000Z`);
+  if (!Number.isFinite(parsed.getTime())) return "—";
+  return new Intl.DateTimeFormat("en-IE", compact ? { day: "numeric", month: "short", timeZone: "Europe/Dublin" } : { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Dublin" }).format(parsed);
+}
+
+/** Returns a compact, zero-based scale with human-friendly tick intervals. */
+export function metaTrendAxisTicks(values: readonly number[]) {
+  const maximum = Math.max(0, ...values.filter((value) => Number.isFinite(value)));
+  if (maximum === 0) return [0];
+  const rawStep = maximum / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(rawStep));
+  const normalized = rawStep / magnitude;
+  const step = (normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 5 ? 5 : 10) * magnitude;
+  const top = Math.ceil(maximum / step) * step;
+  const ticks: number[] = [];
+  for (let value = top; value >= 0; value -= step) ticks.push(Number(value.toFixed(10)));
+  return ticks;
 }
 
 export function campaignNeedsAttention(campaigns: readonly CampaignPerformance[], accountAverageCtr: number | null): CampaignAttention[] {

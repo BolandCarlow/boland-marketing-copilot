@@ -11,6 +11,11 @@ import {
   deduplicateMetaMetrics,
   filterMetaMetricsForAdAccount,
   filterMetaMetrics,
+  formatMetaTrendDate,
+  formatMetaTrendValue,
+  metaDailyBreakdown,
+  metaDailyTrend,
+  metaTrendAxisTicks,
   percentageChange,
   previousEquivalentRange,
   type MetaMetric
@@ -79,4 +84,30 @@ test("returns only campaigns meeting meaningful attention rules and handles an e
   const attention = campaignNeedsAttention(watched, 1.5);
   assert.deepEqual(attention[0].reasons, ["Low CTR", "High CPC", "CTR below account average", "Link clicks declined versus the previous period"]);
   assert.deepEqual(campaignNeedsAttention(campaignPerformance([metric({ spend: 20, impressions: 500, linkClicks: 20 })], []), 2), []);
+});
+
+test("formats trend values and tooltip content safely for every metric", () => {
+  assert.equal(formatMetaTrendValue("spend", 68.42), "€68.42");
+  assert.equal(formatMetaTrendValue("impressions", 24_310), "24,310");
+  assert.equal(formatMetaTrendValue("linkClicks", 8421), "8,421");
+  assert.equal(formatMetaTrendValue("ctr", 4.84), "4.8%");
+  assert.equal(formatMetaTrendValue("spend", Number.NaN), "—");
+  assert.equal(formatMetaTrendValue("ctr", null), "—");
+  assert.match(formatMetaTrendDate("2026-07-21"), /21 Jul 2026/);
+  assert.equal(formatMetaTrendDate("not-a-date"), "—");
+});
+
+test("uses one daily source for metric switching, table rows, and sparse or single-day data", () => {
+  const rows = [metric({ spend: 10, impressions: 1_000, linkClicks: 20, metricDate: "2026-07-20" }), metric({ id: "2", externalCampaignId: "campaign-2", spend: 5, impressions: 500, linkClicks: 10, metricDate: "2026-07-20" }), metric({ id: "3", externalCampaignId: "campaign-3", spend: 25, impressions: 2_000, linkClicks: 50, metricDate: "2026-07-22" })];
+  const daily = metaDailyBreakdown(rows);
+  assert.deepEqual(daily.map((row) => row.date), ["2026-07-20", "2026-07-22"]);
+  assert.deepEqual(daily[0], { date: "2026-07-20", spend: 15, impressions: 1_500, linkClicks: 30, ctr: 2 });
+  assert.deepEqual(metaDailyTrend(rows, "spend").map((row) => row.value), [15, 25]);
+  assert.deepEqual(metaDailyTrend(rows, "impressions").map((row) => row.value), [1_500, 2_000]);
+  assert.deepEqual(metaDailyTrend(rows, "linkClicks").map((row) => row.value), [30, 50]);
+  assert.deepEqual(metaDailyTrend(rows, "ctr").map((row) => row.value), [2, 2.5]);
+  assert.equal(metaDailyTrend([rows[0]], "spend").length, 1);
+  assert.deepEqual(metaDailyTrend([], "spend"), []);
+  assert.deepEqual(metaTrendAxisTicks([]), [0]);
+  assert.equal(metaTrendAxisTicks([0, 15, 25]).at(-1), 0);
 });
