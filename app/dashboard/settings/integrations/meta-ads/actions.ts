@@ -2,14 +2,19 @@
 
 import { revalidatePath } from "next/cache";
 import { decryptMetaCredential } from "@/lib/meta/crypto";
-import { getMetaAdAccount, getMetaInsights } from "@/lib/meta/graph";
+import { getMetaAdAccount } from "@/lib/meta/graph";
+import { syncMetaAdsConnection } from "@/lib/integrations/meta-ads-sync";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { MetaConnectionActionState } from "./meta-ads-action-state";
 
 const frequencies = ["hourly", "every_6_hours", "daily", "weekly"] as const;
 
-const revalidateMeta = () => { revalidatePath("/dashboard/settings/integrations"); revalidatePath("/dashboard/settings/integrations/meta-ads"); };
+const revalidateMeta = () => {
+  revalidatePath("/dashboard");
+  revalidatePath("/dashboard/settings/integrations");
+  revalidatePath("/dashboard/settings/integrations/meta-ads");
+};
 
 export async function performMetaConnectionAction(_state: MetaConnectionActionState, formData: FormData): Promise<MetaConnectionActionState> {
   const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser();
@@ -48,23 +53,20 @@ export async function performMetaConnectionAction(_state: MetaConnectionActionSt
   if (!connection.encrypted_access_token || !connection.ad_account_id) return { status: "error", message: "Choose an ad account before testing or syncing." };
   const admin = createAdminClient();
   try {
-    const token = decryptMetaCredential(connection.encrypted_access_token);
     if (operation === "test") {
-      const account = await getMetaAdAccount(token, connection.ad_account_id);
+      const account = await getMetaAdAccount(decryptMetaCredential(connection.encrypted_access_token), connection.ad_account_id);
       if (!account.id) throw new Error("Meta could not verify the selected ad account.");
       await admin.from("meta_connections").update({ last_tested_at: new Date().toISOString(), last_test_status: "succeeded", last_refresh_error: null }).eq("id", connection.id);
       revalidateMeta(); return { status: "success", message: `Connected to ${account.name ?? connection.ad_account_id}.` };
     }
     if (operation === "sync") {
-      const records = await getMetaInsights(token, connection.ad_account_id);
-      const now = new Date().toISOString();
-      const { error: snapshotError } = await admin.from("meta_snapshots").upsert({
-        connection_id: connection.id, user_id: user.id, snapshot_date: now.slice(0, 10), status: "succeeded",
-        payload: { source: "manual", accountId: connection.ad_account_id, records }, error_message: null
-      }, { onConflict: "connection_id,snapshot_date" });
-      if (snapshotError) throw snapshotError;
-      await admin.from("meta_connections").update({ last_sync_at: now, last_sync_status: "succeeded", last_refresh_error: null }).eq("id", connection.id);
-      revalidateMeta(); return { status: "success", message: `Synced ${records.length} Meta campaign-day records.` };
+      const result = await syncMetaAdsConnection({
+        id: connection.id,
+        userId: user.id,
+        encryptedAccessToken: connection.encrypted_access_token,
+        adAccountId: connection.ad_account_id
+      });
+      revalidateMeta(); return { status: "success", message: `Synced ${result.recordsProcessed} of ${result.recordsReceived} Meta campaign-day records.` };
     }
     return { status: "error", message: "Unknown Meta connection action." };
   } catch (exception) {
