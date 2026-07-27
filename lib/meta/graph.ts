@@ -1,5 +1,6 @@
 import "server-only";
 
+import { metaCampaignEffectiveStatus } from "./campaign-status";
 import { metaOAuthConfiguration } from "./oauth";
 
 type MetaGraphError = { error?: { message?: string; code?: number; error_subcode?: number } };
@@ -8,6 +9,7 @@ type TokenResponse = { access_token?: string; expires_in?: number } & MetaGraphE
 export type MetaAdAccount = { id: string; name: string; accountStatus: number | null; currency: string | null };
 export type MetaBusiness = { id: string; name: string; accounts: MetaAdAccount[] };
 export type MetaToken = { accessToken: string; expiresAt: string | null };
+export type MetaCampaign = { id: string; name: string; effectiveStatus: string | null; status: string | null };
 
 const graphUrl = (path: string) => `https://graph.facebook.com/${metaOAuthConfiguration().graphVersion}/${path.replace(/^\//, "")}`;
 const asNumber = (value: string | number | undefined) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -84,14 +86,26 @@ export async function getMetaAdAccount(accessToken: string, accountId: string) {
   return graphRequest<{ id?: string; name?: string }>(accountId, accessToken, { fields: "id,name" });
 }
 
-export async function getMetaInsights(accessToken: string, accountId: string) {
+export async function getMetaCampaigns(accessToken: string, accountId: string): Promise<MetaCampaign[]> {
+  const response = await graphRequest<{ data?: Array<{ id?: string; name?: string; effective_status?: string; status?: string }> }>(`${accountId}/campaigns`, accessToken, {
+    fields: "id,name,effective_status,status", limit: "500"
+  });
+  return (response.data ?? []).filter((campaign): campaign is Required<Pick<MetaCampaign, "id">> & { name?: string; effective_status?: string; status?: string } => Boolean(campaign.id)).map((campaign) => ({
+    id: campaign.id,
+    name: campaign.name ?? campaign.id,
+    effectiveStatus: metaCampaignEffectiveStatus(campaign.effective_status, campaign.status),
+    status: campaign.status ?? null
+  }));
+}
+
+export async function getMetaInsights(accessToken: string, accountId: string, activeCampaignIds?: ReadonlySet<string>) {
   const until = new Date(); const since = new Date(until); since.setDate(since.getDate() - 29);
   const response = await graphRequest<{ data?: Array<{ date_start: string; campaign_id: string; campaign_name?: string; impressions?: string; reach?: string; clicks?: string; spend?: string; ctr?: string; cpc?: string; cpm?: string; actions?: Array<{ action_type?: string; value?: string }> }> }>(`${accountId}/insights`, accessToken, {
     level: "campaign", time_increment: "1", time_range: JSON.stringify({ since: since.toISOString().slice(0, 10), until: until.toISOString().slice(0, 10) }),
     fields: "date_start,campaign_id,campaign_name,impressions,reach,clicks,spend,ctr,cpc,cpm,actions", limit: "500"
   });
   const actionCount = (actions: Array<{ action_type?: string; value?: string }> | undefined, types: string[]) => (actions ?? []).filter((action) => types.includes(action.action_type ?? "")).reduce((total, action) => total + asNumber(action.value), 0);
-  return (response.data ?? []).filter((row) => row.date_start && row.campaign_id).map((row) => ({
+  return (response.data ?? []).filter((row) => row.date_start && row.campaign_id && (!activeCampaignIds || activeCampaignIds.has(row.campaign_id))).map((row) => ({
     date: row.date_start, campaignId: row.campaign_id, campaignName: row.campaign_name ?? row.campaign_id,
     impressions: asNumber(row.impressions), reach: asNumber(row.reach), clicks: asNumber(row.clicks), spend: asNumber(row.spend),
     linkClicks: actionCount(row.actions, ["link_click"]), leads: actionCount(row.actions, ["lead", "onsite_conversion.lead_grouped"]),

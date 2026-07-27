@@ -1,8 +1,9 @@
 import "server-only";
 
-import { syncProviderRecords } from "@/lib/data-platform/sync-service";
+import { syncMetaCampaignStatuses, syncProviderRecords } from "@/lib/data-platform/sync-service";
 import { decryptMetaCredential } from "@/lib/meta/crypto";
-import { getMetaInsights } from "@/lib/meta/graph";
+import { getMetaCampaigns, getMetaInsights } from "@/lib/meta/graph";
+import { isMetaCampaignActive } from "@/lib/meta/campaign-status";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type MetaSyncConnection = {
@@ -65,7 +66,16 @@ export async function syncMetaAdsConnection(connection: MetaSyncConnection, trig
 
   let recordsReceived = 0;
   try {
-    const records = (await getMetaInsights(decryptMetaCredential(connection.encryptedAccessToken), connection.adAccountId))
+    const accessToken = decryptMetaCredential(connection.encryptedAccessToken);
+    const campaigns = await getMetaCampaigns(accessToken, connection.adAccountId);
+    await syncMetaCampaignStatuses(campaigns.map((campaign) => ({
+      externalCampaignId: campaign.id,
+      campaignName: campaign.name,
+      effectiveStatus: campaign.effectiveStatus,
+      status: campaign.status
+    })));
+    const activeCampaignIds = new Set(campaigns.filter((campaign) => isMetaCampaignActive(campaign.effectiveStatus, campaign.status)).map((campaign) => campaign.id));
+    const records = (await getMetaInsights(accessToken, connection.adAccountId, activeCampaignIds))
       .map((record) => ({ ...record, adAccountId: connection.adAccountId }));
     recordsReceived = records.length;
     const recordsProcessed = await syncProviderRecords("meta-ads", records);

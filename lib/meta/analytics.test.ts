@@ -10,6 +10,7 @@ import {
   previousEquivalentRange,
   type MetaMetric
 } from "./analytics.ts";
+import { isMetaCampaignActive, metaCampaignLifecycle } from "./campaign-status.ts";
 
 const metric = (changes: Partial<MetaMetric> = {}): MetaMetric => ({
   id: "1", externalCampaignId: "campaign-1", campaignName: "Škoda Enyaq", campaignStatus: "active", metricDate: "2026-07-20",
@@ -43,4 +44,12 @@ test("does not include metrics from a different selected ad account after server
   const selectedAccount = "act_1";
   const rows = filterMetaMetricsForAdAccount([{ adAccountId: "act_1", value: metric() }, { adAccountId: "act_2", value: metric({ id: "2" }) }], selectedAccount);
   assert.equal(rows.length, 1); assert.equal(rows[0].value.id, "1");
+});
+
+test("only Meta campaigns with an ACTIVE effective status are eligible for Analytics", () => {
+  assert.equal(isMetaCampaignActive("ACTIVE", "PAUSED"), true);
+  assert.equal(isMetaCampaignActive("CAMPAIGN_PAUSED", "ACTIVE"), false);
+  assert.equal(isMetaCampaignActive("ARCHIVED", "ACTIVE"), false);
+  assert.equal(isMetaCampaignActive("DELETED", "ACTIVE"), false);
+  assert.equal(metaCampaignLifecycle("COMPLETED", "ACTIVE"), "completed");
 });

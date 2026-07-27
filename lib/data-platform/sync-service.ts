@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { metaCampaignEffectiveStatus, metaCampaignLifecycle } from "@/lib/meta/campaign-status";
 import { normalizeRecords, type AdMetric, type LeadRecord, type NormalizedRecord, type WebsiteMetric } from "./normalizers";
 import type { ProviderId } from "./providers";
 
@@ -48,6 +49,42 @@ async function campaignId(resolvedSourceId: string, externalId?: string) {
   const { data, error } = await admin.from("campaigns").select("id").eq("source_id", resolvedSourceId).eq("external_id", externalId).maybeSingle();
   if (error) throw error;
   return (data?.id as string | undefined) ?? null;
+}
+
+export type MetaCampaignStatusRecord = {
+  externalCampaignId: string;
+  campaignName: string;
+  effectiveStatus: string | null;
+  status: string | null;
+};
+
+/** Stores the latest delivery status while retaining all historical metric rows. */
+export async function syncMetaCampaignStatuses(campaigns: readonly MetaCampaignStatusRecord[]) {
+  if (!campaigns.length) return;
+  const admin = createAdminClient();
+  const resolvedSourceId = await sourceId("meta-ads");
+
+  for (const campaign of campaigns) {
+    const effectiveStatus = metaCampaignEffectiveStatus(campaign.effectiveStatus, campaign.status);
+    const changes = {
+      name: campaign.campaignName,
+      channel: "Paid social",
+      status: metaCampaignLifecycle(campaign.effectiveStatus, campaign.status),
+      meta_effective_status: effectiveStatus,
+      updated_at: new Date().toISOString()
+    };
+    const { data: updated, error: updateError } = await admin.from("campaigns").update(changes)
+      .eq("source_id", resolvedSourceId).eq("external_id", campaign.externalCampaignId).select("id").maybeSingle();
+    if (updateError) throw updateError;
+    if (updated) continue;
+
+    const { error: insertError } = await admin.from("campaigns").insert({
+      source_id: resolvedSourceId,
+      external_id: campaign.externalCampaignId,
+      ...changes
+    });
+    if (insertError) throw insertError;
+  }
 }
 
 async function persistWebsiteMetric(provider: ProviderId, record: WebsiteMetric) {
