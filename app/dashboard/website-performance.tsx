@@ -10,7 +10,7 @@ const kpiIcons: Record<string, LucideIcon> = { activeUsers: UsersRound, sessions
 
 function SessionsTrend({ rows }: { rows: Ga4DashboardData["trend"] }) {
   if (!rows.length) return <ChartCard title="Traffic trends" description="Daily sessions"><EmptyState icon={CalendarDays} title="Daily trend awaiting data" description="A complete GA4 refresh will populate the daily traffic trend."/></ChartCard>;
-  const values = rows.map((row) => row.sessions); const max = Math.max(...values, 1); const points = values.map((value, index) => `${values.length === 1 ? 0 : index / (values.length - 1) * 100},${44 - value / max * 36}`).join(" ");
+  const values = rows.map((row) => row.sessions ?? 0); const max = Math.max(...values, 1); const points = values.map((value, index) => `${values.length === 1 ? 0 : index / (values.length - 1) * 100},${44 - value / max * 36}`).join(" ");
   return <ChartCard title="Traffic trends" description="Daily sessions over the last 30 days" icon={Activity} action={<strong>{number(values.reduce((total, value) => total + value, 0))}</strong>}><div className="chart-canvas"><svg viewBox="0 0 100 48" preserveAspectRatio="none" className="h-full w-full" role="img" aria-label="Daily sessions trend"><path className="chart-fill" d={`M ${points} L 100,48 L 0,48 Z`}/><polyline className="chart-line" points={points} fill="none" strokeWidth="1.25" vectorEffect="non-scaling-stroke"/></svg></div><p className="small">{rows[0]?.date} to {rows.at(-1)?.date}</p></ChartCard>;
 }
 

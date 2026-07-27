@@ -5,11 +5,12 @@ export type Ga4Snapshot = { generated_at: string; property_id: string; payload: 
 
 type RecordValue = Record<string, unknown>;
 type MetricName = "activeUsers" | "sessions" | "newUsers" | "engagedSessions" | "keyEvents";
+export type Ga4MetricValue = number | null;
 
 export type Ga4Kpi = { key: MetricName | "engagementRate"; label: string; value: number | null; change: number | null };
-export type Ga4TrendPoint = { date: string; sessions: number };
-export type Ga4Breakdown = { label: string; sessions: number; activeUsers: number; keyEvents: number };
-export type Ga4LandingPage = { path: string; sessions: number; engagedSessions: number; keyEvents: number };
+export type Ga4TrendPoint = { date: string; sessions: Ga4MetricValue; activeUsers: Ga4MetricValue; newUsers: Ga4MetricValue; engagedSessions: Ga4MetricValue; keyEvents: Ga4MetricValue };
+export type Ga4Breakdown = { label: string; sessions: Ga4MetricValue; activeUsers: Ga4MetricValue; newUsers: Ga4MetricValue; engagedSessions: Ga4MetricValue; keyEvents: Ga4MetricValue };
+export type Ga4LandingPage = { path: string; pageTitle: string; sessions: Ga4MetricValue; activeUsers: Ga4MetricValue; engagedSessions: Ga4MetricValue; keyEvents: Ga4MetricValue };
 export type Ga4DashboardData = {
   generatedAt: string;
   propertyId: string;
@@ -38,18 +39,21 @@ function reportRows(report: unknown) {
 }
 
 function metricIndex(metricHeaders: unknown[], name: string) { return metricHeaders.findIndex((header) => text(record(header)?.name) === name); }
-function metricValue(row: unknown, index: number) {
+function metricValue(row: unknown, index: number): Ga4MetricValue {
   const values = array(record(row)?.metricValues);
-  return index >= 0 ? number(record(values[index])?.value) : 0;
+  if (index < 0) return null;
+  const value = Number(record(values[index])?.value);
+  return Number.isFinite(value) ? value : null;
 }
+function metricNumber(row: unknown, index: number) { return metricValue(row, index) ?? 0; }
 function dimensionValue(row: unknown, index = 0) { return text(record(array(record(row)?.dimensionValues)[index])?.value); }
 
 function metricsFromOverall(report: unknown) {
   const { rows, metricHeaders } = reportRows(report); const first = rows[0];
-  return Object.fromEntries(metricNames.map((name) => [name, metricValue(first, metricIndex(metricHeaders, name))])) as Record<MetricName, number>;
+  return Object.fromEntries(metricNames.map((name) => [name, metricValue(first, metricIndex(metricHeaders, name))])) as Record<MetricName, Ga4MetricValue>;
 }
 
-function engagementRate(metrics: Record<MetricName, number>) { return metrics.sessions > 0 ? metrics.engagedSessions / metrics.sessions : null; }
+function engagementRate(metrics: Record<MetricName, Ga4MetricValue>) { return metrics.sessions !== null && metrics.engagedSessions !== null && metrics.sessions > 0 ? metrics.engagedSessions / metrics.sessions : null; }
 function change(current: number | null, previous: number | null) { return current !== null && previous !== null && previous !== 0 ? (current - previous) / previous : null; }
 
 function formattedDate(value: string) {
@@ -59,29 +63,29 @@ function formattedDate(value: string) {
 
 function breakdown(report: unknown): Ga4Breakdown[] {
   const { rows, metricHeaders } = reportRows(report);
-  return rows.map((row) => ({ label: dimensionValue(row) || "Unspecified", sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.label);
+  return rows.map((row) => ({ label: dimensionValue(row) || "Unspecified", sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), newUsers: metricValue(row, metricIndex(metricHeaders, "newUsers")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.label);
 }
 
 function landingPages(report: unknown): Ga4LandingPage[] {
   const { rows, metricHeaders } = reportRows(report);
-  return rows.map((row) => ({ path: dimensionValue(row) || "Unspecified", sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.path);
+  return rows.map((row) => ({ path: dimensionValue(row) || "Unspecified", pageTitle: dimensionValue(row, 1) || "—", sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.path);
 }
 
 function trend(report: unknown): Ga4TrendPoint[] {
   const { rows, metricHeaders } = reportRows(report);
-  return rows.map((row) => ({ date: formattedDate(dimensionValue(row)), sessions: metricValue(row, metricIndex(metricHeaders, "sessions")) })).filter((row) => row.date).sort((a, b) => a.date.localeCompare(b.date));
+  return rows.map((row) => ({ date: formattedDate(dimensionValue(row)), sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), newUsers: metricValue(row, metricIndex(metricHeaders, "newUsers")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.date).sort((a, b) => a.date.localeCompare(b.date));
 }
 
 function geographicRows(report: unknown, labelIndex: number): Ga4GeographicRow[] {
   const { rows, metricHeaders } = reportRows(report);
-  return rows.map((row) => ({ country: dimensionValue(row, 0), label: dimensionValue(row, labelIndex), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), newUsers: metricValue(row, metricIndex(metricHeaders, "newUsers")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.country && row.label);
+  return rows.map((row) => ({ country: dimensionValue(row, 0), label: dimensionValue(row, labelIndex), activeUsers: metricNumber(row, metricIndex(metricHeaders, "activeUsers")), sessions: metricNumber(row, metricIndex(metricHeaders, "sessions")), engagedSessions: metricNumber(row, metricIndex(metricHeaders, "engagedSessions")), newUsers: metricNumber(row, metricIndex(metricHeaders, "newUsers")), keyEvents: metricNumber(row, metricIndex(metricHeaders, "keyEvents")) })).filter((row) => row.country && row.label);
 }
 
 function locationPageInterest(report: unknown): Ga4LocationPageInterest[] {
   const { rows, metricHeaders } = reportRows(report);
   return rows.map((row) => {
     const pagePath = ga4DisplayText(dimensionValue(row, 2), ""); const pageTitle = ga4DisplayText(dimensionValue(row, 3), "");
-    return { region: ga4DisplayText(dimensionValue(row), "Unknown location"), city: ga4DisplayText(dimensionValue(row, 1), "Unknown city"), pagePath, pageTitle: ga4DisplayText(pageTitle, "Unknown"), category: classifyPage(pagePath, pageTitle), pageViews: metricValue(row, metricIndex(metricHeaders, "screenPageViews")), activeUsers: metricValue(row, metricIndex(metricHeaders, "activeUsers")), sessions: metricValue(row, metricIndex(metricHeaders, "sessions")), engagedSessions: metricValue(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricValue(row, metricIndex(metricHeaders, "keyEvents")) };
+    return { region: ga4DisplayText(dimensionValue(row), "Unknown location"), city: ga4DisplayText(dimensionValue(row, 1), "Unknown city"), pagePath, pageTitle: ga4DisplayText(pageTitle, "Unknown"), category: classifyPage(pagePath, pageTitle), pageViews: metricNumber(row, metricIndex(metricHeaders, "screenPageViews")), activeUsers: metricNumber(row, metricIndex(metricHeaders, "activeUsers")), sessions: metricNumber(row, metricIndex(metricHeaders, "sessions")), engagedSessions: metricNumber(row, metricIndex(metricHeaders, "engagedSessions")), keyEvents: metricNumber(row, metricIndex(metricHeaders, "keyEvents")) };
   }).filter((row) => Boolean(row.pagePath || row.pageTitle !== "Unknown"));
 }
 
@@ -90,8 +94,8 @@ export function parseGa4Snapshot(snapshot: Ga4Snapshot | null): Ga4DashboardData
   const reports = array(record(snapshot.payload)?.reports);
   if (!reports.length) return null;
   const current = metricsFromOverall(reports[0]); const lastMonth = metricsFromOverall(reports[5]); const previousMonth = metricsFromOverall(reports[6]);
-  const currentRate = engagementRate(current); const lastMonthRate = engagementRate(lastMonth); const previousMonthRate = engagementRate(previousMonth);
-  const kpis: Ga4Kpi[] = [...metricNames.map((key) => ({ key, label: kpiLabels[key], value: current[key], change: change(lastMonth[key], previousMonth[key]) })), { key: "engagementRate", label: kpiLabels.engagementRate, value: currentRate, change: change(lastMonthRate, previousMonthRate) }];
+  const currentRate = engagementRate(current); const lastMonthRate = engagementRate(lastMonth);
+  const kpis: Ga4Kpi[] = [...metricNames.map((key) => ({ key, label: kpiLabels[key], value: current[key], change: change(current[key], lastMonth[key]) })), { key: "engagementRate", label: kpiLabels.engagementRate, value: currentRate, change: change(currentRate, lastMonthRate) }];
   return { generatedAt: snapshot.generated_at, propertyId: snapshot.property_id, kpis, channels: breakdown(reports[1]), devices: breakdown(reports[2]), landingPages: landingPages(reports[3]), trend: trend(reports[4]) };
 }
 
