@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   averageDailyMetaSpend,
+  brandPerformance,
+  campaignNeedsAttention,
+  campaignPerformance,
   calendarDaysInMetaRange,
   calculateMetaTotals,
   classifyMetaCampaign,
@@ -26,9 +29,9 @@ test("classifies campaigns case-insensitively and keeps used Škoda as Used Cars
 });
 
 test("aggregates KPIs with safe cost calculations", () => {
-  const totals = calculateMetaTotals([metric(), metric({ id: "2", externalCampaignId: "campaign-2", spend: 50, clicks: 0, impressions: 0 })]);
-  assert.equal(totals.spend, 150); assert.equal(totals.cpc, 3);
-  assert.equal(calculateMetaTotals([metric({ spend: 0, clicks: 0, impressions: 0 })]).cpc, null);
+  const totals = calculateMetaTotals([metric(), metric({ id: "2", externalCampaignId: "campaign-2", spend: 50, clicks: 0, linkClicks: 0, impressions: 0 })]);
+  assert.equal(totals.spend, 150); assert.equal(totals.cpc, 3.75); assert.equal(totals.ctr, 4);
+  assert.equal(calculateMetaTotals([metric({ spend: 0, linkClicks: 0, impressions: 0 })]).cpc, null);
   assert.equal(percentageChange(100, 0), null);
 });
 
@@ -61,4 +64,19 @@ test("only Meta campaigns with an ACTIVE effective status are eligible for Analy
   assert.equal(isMetaCampaignActive("ARCHIVED", "ACTIVE"), false);
   assert.equal(isMetaCampaignActive("DELETED", "ACTIVE"), false);
   assert.equal(metaCampaignLifecycle("COMPLETED", "ACTIVE"), "completed");
+});
+
+test("aggregates brands and sorts campaign performance by spend", () => {
+  const campaigns = campaignPerformance([metric({ spend: 90, campaignName: "Volvo EX30" }), metric({ id: "2", externalCampaignId: "campaign-2", spend: 180, campaignName: "Mazda CX-5" })], []);
+  const brands = brandPerformance(campaigns);
+  assert.equal(campaigns[0].spend, 180);
+  assert.equal(brands[0].brand, "Mazda");
+  assert.equal(brands[0].spendShare, 2 / 3);
+});
+
+test("returns only campaigns meeting meaningful attention rules and handles an empty watchlist", () => {
+  const watched = campaignPerformance([metric({ spend: 150, impressions: 6_000, linkClicks: 20, campaignName: "Volvo awareness" })], [metric({ id: "previous", spend: 100, impressions: 5_000, linkClicks: 100, campaignName: "Volvo awareness" })]);
+  const attention = campaignNeedsAttention(watched, 1.5);
+  assert.deepEqual(attention[0].reasons, ["Low CTR", "High CPC", "CTR below account average", "Link clicks declined versus the previous period"]);
+  assert.deepEqual(campaignNeedsAttention(campaignPerformance([metric({ spend: 20, impressions: 500, linkClicks: 20 })], []), 2), []);
 });

@@ -14,11 +14,11 @@ export const META_BRAND_COLOURS: Record<MetaBrand, string> = {
 
 /** Minimum volumes used by deterministic performance insights. */
 export const META_INSIGHT_THRESHOLDS = {
-  minimumSpendForAttention: 100,
-  minimumImpressionsForCtr: 1_000,
-  minimumSpendForBrandInsight: 100,
-  lowCtrForAttention: 0.5,
-  highCpcForAttention: 3
+  attentionSpend: 100,
+  attentionLowCtr: 0.8,
+  attentionHighCpc: 2.5,
+  attentionImpressions: 5_000,
+  materialLinkClickDeclineRatio: 0.7
 } as const;
 
 export type MetaMetric = {
@@ -66,6 +66,11 @@ export type BrandPerformance = MetaTotals & {
   spendShare: number | null;
   previous: MetaTotals;
   ctrChange: number | null;
+};
+
+export type CampaignAttention = {
+  campaign: CampaignPerformance;
+  reasons: string[];
 };
 
 const finite = (value: unknown) => Number.isFinite(Number(value)) ? Number(value) : 0;
@@ -156,8 +161,8 @@ export function calculateMetaTotals(rows: readonly MetaMetric[]): MetaTotals {
   }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0 });
   return {
     ...totals,
-    ctr: totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null,
-    cpc: totals.clicks > 0 ? totals.spend / totals.clicks : null,
+    ctr: totals.impressions > 0 ? totals.linkClicks / totals.impressions * 100 : null,
+    cpc: totals.linkClicks > 0 ? totals.spend / totals.linkClicks : null,
     cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null
   };
 }
@@ -169,8 +174,8 @@ function combineMetaTotals(rows: readonly MetaTotals[]): MetaTotals {
   }), { spend: 0, impressions: 0, reach: 0, clicks: 0, linkClicks: 0 });
   return {
     ...totals,
-    ctr: totals.impressions > 0 ? totals.clicks / totals.impressions * 100 : null,
-    cpc: totals.clicks > 0 ? totals.spend / totals.clicks : null,
+    ctr: totals.impressions > 0 ? totals.linkClicks / totals.impressions * 100 : null,
+    cpc: totals.linkClicks > 0 ? totals.spend / totals.linkClicks : null,
     cpm: totals.impressions > 0 ? totals.spend / totals.impressions * 1_000 : null
   };
 }
@@ -204,7 +209,7 @@ export function brandPerformance(campaigns: readonly CampaignPerformance[]) {
   }).sort((left, right) => right.spend - left.spend || left.brand.localeCompare(right.brand, "en"));
 }
 
-export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "ctr") {
+export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "impressions" | "linkClicks" | "ctr") {
   const grouped = new Map<string, MetaMetric[]>();
   for (const row of rows) grouped.set(row.metricDate, [...(grouped.get(row.metricDate) ?? []), row]);
   return [...grouped.entries()].map(([date, values]) => {
@@ -213,13 +218,15 @@ export function metaDailyTrend(rows: readonly MetaMetric[], metric: "spend" | "c
   }).sort((left, right) => left.date.localeCompare(right.date));
 }
 
-export function metaInsights(campaigns: readonly CampaignPerformance[], brands: readonly BrandPerformance[]) {
-  const insights: string[] = [];
-  const largestSpendBrand = brands.find((brand) => brand.spend >= META_INSIGHT_THRESHOLDS.minimumSpendForBrandInsight && (brand.spendShare ?? 0) >= 0.1);
-  if (largestSpendBrand) insights.push(`${largestSpendBrand.brand} accounted for ${Math.round((largestSpendBrand.spendShare ?? 0) * 100)}% of Meta spend.`);
-  const strongestCtr = [...campaigns].filter((campaign) => campaign.impressions >= META_INSIGHT_THRESHOLDS.minimumImpressionsForCtr && campaign.ctr !== null).sort((left, right) => (right.ctr ?? 0) - (left.ctr ?? 0))[0];
-  if (strongestCtr) insights.push(`${strongestCtr.campaignName} delivered the strongest CTR among campaigns with meaningful reach.`);
-  const largestReachBrand = [...brands].sort((left, right) => right.reach - left.reach)[0];
-  if (largestReachBrand?.reach) insights.push(`${largestReachBrand.brand} reached the largest audience in the selected period.`);
-  return insights;
+export function campaignNeedsAttention(campaigns: readonly CampaignPerformance[], accountAverageCtr: number | null): CampaignAttention[] {
+  return campaigns.map((campaign) => {
+    const linkClicksDeclined = campaign.previous.linkClicks > 0 && campaign.linkClicks / campaign.previous.linkClicks <= META_INSIGHT_THRESHOLDS.materialLinkClickDeclineRatio;
+    const reasons = [
+      campaign.spend >= META_INSIGHT_THRESHOLDS.attentionSpend && campaign.ctr !== null && campaign.ctr < META_INSIGHT_THRESHOLDS.attentionLowCtr ? "Low CTR" : null,
+      campaign.spend >= META_INSIGHT_THRESHOLDS.attentionSpend && campaign.cpc !== null && campaign.cpc > META_INSIGHT_THRESHOLDS.attentionHighCpc ? "High CPC" : null,
+      campaign.impressions >= META_INSIGHT_THRESHOLDS.attentionImpressions && accountAverageCtr !== null && campaign.ctr !== null && campaign.ctr < accountAverageCtr ? "CTR below account average" : null,
+      linkClicksDeclined ? "Link clicks declined versus the previous period" : null
+    ].filter((reason): reason is string => Boolean(reason));
+    return { campaign, reasons };
+  }).filter((item) => item.reasons.length).sort((left, right) => right.campaign.spend - left.campaign.spend || left.campaign.campaignName.localeCompare(right.campaign.campaignName, "en"));
 }
