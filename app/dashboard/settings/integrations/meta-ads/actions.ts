@@ -5,9 +5,8 @@ import { decryptMetaCredential } from "@/lib/meta/crypto";
 import { getMetaAdAccount, getMetaInsights } from "@/lib/meta/graph";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import type { MetaConnectionActionState } from "./meta-ads-action-state";
 
-export type MetaConnectionActionState = { status: "idle" | "success" | "error"; message: string };
-export const initialMetaConnectionActionState: MetaConnectionActionState = { status: "idle", message: "" };
 const frequencies = ["hourly", "every_6_hours", "daily", "weekly"] as const;
 
 const revalidateMeta = () => { revalidatePath("/dashboard/settings/integrations"); revalidatePath("/dashboard/settings/integrations/meta-ads"); };

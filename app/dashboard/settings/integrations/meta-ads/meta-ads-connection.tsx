@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useActionState, useEffect, useMemo, useState } from "react";
-import { initialMetaConnectionActionState, performMetaConnectionAction } from "./actions";
+import { performMetaConnectionAction } from "./actions";
+import { initialMetaConnectionActionState } from "./meta-ads-action-state";
 
 type Account = { id: string; name: string; accountStatus: number | null; currency: string | null };
 type Business = { id: string; name: string; accounts: Account[] };
