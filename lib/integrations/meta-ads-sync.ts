@@ -4,6 +4,7 @@ import { syncMetaCampaignStatuses, syncProviderRecords } from "@/lib/data-platfo
 import { decryptMetaCredential } from "@/lib/meta/crypto";
 import { getMetaCampaigns, getMetaInsights } from "@/lib/meta/graph";
 import { isMetaCampaignActive } from "@/lib/meta/campaign-status";
+import { metaSyncErrorMessage } from "@/lib/meta/sync-error";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 type MetaSyncConnection = {
@@ -14,10 +15,6 @@ type MetaSyncConnection = {
 };
 
 type SyncTrigger = "manual" | "scheduled";
-
-function errorMessage(error: unknown) {
-  return error instanceof Error ? error.message.slice(0, 500) : "Meta Ads sync failed.";
-}
 
 async function recordHistory(input: {
   userId: string;
@@ -108,8 +105,14 @@ export async function syncMetaAdsConnection(connection: MetaSyncConnection, trig
 
     return { recordsReceived, recordsProcessed };
   } catch (error) {
-    const message = errorMessage(error);
+    const message = metaSyncErrorMessage(error);
     const completedAt = new Date().toISOString();
+    console.error("[meta-ads-sync] sync failed", {
+      connectionId: connection.id,
+      adAccountId: connection.adAccountId,
+      jobId: job.id,
+      message
+    });
     await Promise.all([
       admin.from("marketing_sync_jobs").update({ status: "failed", completed_at: completedAt, error_message: message }).eq("id", job.id),
       admin.from("meta_snapshots").upsert({

@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { decryptMetaCredential } from "@/lib/meta/crypto";
 import { getMetaAdAccount } from "@/lib/meta/graph";
 import { syncMetaAdsConnection } from "@/lib/integrations/meta-ads-sync";
+import { metaSyncErrorMessage } from "@/lib/meta/sync-error";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { MetaConnectionActionState } from "./meta-ads-action-state";
@@ -70,7 +71,7 @@ export async function performMetaConnectionAction(_state: MetaConnectionActionSt
     }
     return { status: "error", message: "Unknown Meta connection action." };
   } catch (exception) {
-    const message = exception instanceof Error ? exception.message : "Meta Ads action failed.";
+    const message = metaSyncErrorMessage(exception);
     const statusColumn = operation === "test" ? { last_tested_at: new Date().toISOString(), last_test_status: "failed" } : operation === "sync" ? { last_sync_at: new Date().toISOString(), last_sync_status: "failed" } : {};
     await admin.from("meta_connections").update({ ...statusColumn, last_refresh_error: message.slice(0, 500) }).eq("id", connection.id);
     revalidateMeta(); return { status: "error", message };
