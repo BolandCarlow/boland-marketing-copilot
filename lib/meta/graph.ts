@@ -51,22 +51,31 @@ function normaliseAccount(account: { id: string; name?: string; account_status?:
   return { id: account.id, name: account.name ?? account.id, accountStatus: account.account_status ?? null, currency: account.currency ?? null };
 }
 
+function uniqueSortedAccounts(accounts: MetaAdAccount[]) {
+  const unique = new Map<string, MetaAdAccount>();
+  for (const account of accounts) if (!unique.has(account.id)) unique.set(account.id, account);
+  return [...unique.values()].sort((left, right) => {
+    const statusOrder = Number(right.accountStatus === 1) - Number(left.accountStatus === 1);
+    return statusOrder || left.name.localeCompare(right.name, undefined, { sensitivity: "base" });
+  });
+}
+
 export async function discoverMetaBusinesses(accessToken: string): Promise<MetaBusiness[]> {
   const accountFields = "id,name,account_status,currency";
-  const businesses = await graphRequest<{ data?: { id: string; name?: string }[] }>("me/businesses", accessToken, { fields: "id,name", limit: "100" });
+  const [businesses, personal] = await Promise.all([
+    graphRequest<{ data?: { id: string; name?: string }[] }>("me/businesses", accessToken, { fields: "id,name", limit: "100" }).catch(() => ({ data: [] })),
+    graphRequest<{ data?: { id: string; name?: string; account_status?: number; currency?: string }[] }>("me/adaccounts", accessToken, { fields: accountFields, limit: "100" })
+  ]);
   const found = await Promise.all((businesses.data ?? []).map(async (business) => {
     const [owned, client] = await Promise.all([
       graphRequest<{ data?: { id: string; name?: string; account_status?: number; currency?: string }[] }>(`${business.id}/owned_ad_accounts`, accessToken, { fields: accountFields, limit: "100" }).catch(() => ({ data: [] })),
       graphRequest<{ data?: { id: string; name?: string; account_status?: number; currency?: string }[] }>(`${business.id}/client_ad_accounts`, accessToken, { fields: accountFields, limit: "100" }).catch(() => ({ data: [] }))
     ]);
-    const accounts = new Map<string, MetaAdAccount>();
-    for (const account of [...(owned.data ?? []), ...(client.data ?? [])]) accounts.set(account.id, normaliseAccount(account));
-    return { id: business.id, name: business.name ?? business.id, accounts: [...accounts.values()] };
+    return { id: business.id, name: business.name ?? business.id, accounts: uniqueSortedAccounts([...(owned.data ?? []), ...(client.data ?? [])].map(normaliseAccount)) };
   }));
 
   const assigned = new Set(found.flatMap((business) => business.accounts.map((account) => account.id)));
-  const personal = await graphRequest<{ data?: { id: string; name?: string; account_status?: number; currency?: string }[] }>("me/adaccounts", accessToken, { fields: accountFields, limit: "100" });
-  const unassigned = (personal.data ?? []).filter((account) => !assigned.has(account.id)).map(normaliseAccount);
+  const unassigned = uniqueSortedAccounts((personal.data ?? []).filter((account) => !assigned.has(account.id)).map(normaliseAccount));
   if (unassigned.length) found.push({ id: "personal", name: "Personal ad account access", accounts: unassigned });
   return found;
 }
