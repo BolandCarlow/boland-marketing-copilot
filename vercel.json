@@ -1,8 +1,12 @@
 {
   "crons": [
     {
-      "path": "/api/internal/integrations/scheduled",
-      "schedule": "0 4 * * *"
+      "path": "/api/internal/sync/ga4-hourly",
+      "schedule": "0 * * * *"
+    },
+    {
+      "path": "/api/internal/sync/meta-hourly",
+      "schedule": "5 * * * *"
     }
   ]
 }

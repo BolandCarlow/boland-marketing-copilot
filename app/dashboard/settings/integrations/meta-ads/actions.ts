@@ -36,7 +36,7 @@ export async function performMetaConnectionAction(_state: MetaConnectionActionSt
     const businessManagerName = String(formData.get("businessManagerName") ?? "").trim();
     const adAccountId = String(formData.get("adAccountId") ?? "").trim();
     const adAccountName = String(formData.get("adAccountName") ?? "").trim();
-    const syncFrequency = String(formData.get("syncFrequency") ?? "daily");
+    const syncFrequency = String(formData.get("syncFrequency") ?? "hourly");
     if (!adAccountId || !adAccountName) return { status: "error", message: "Choose an ad account to finish the Meta connection." };
     if (!frequencies.includes(syncFrequency as (typeof frequencies)[number])) return { status: "error", message: "Choose a valid sync frequency." };
     const { error: updateError } = await supabase.from("meta_connections").update({

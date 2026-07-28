@@ -49,9 +49,13 @@ export async function syncMetaAdsConnection(connection: MetaSyncConnection, trig
   const queuedAt = new Date().toISOString();
   const { data: job, error: jobError } = await admin.from("marketing_sync_jobs").insert({
     provider: "meta-ads",
+    connection_lock_key: `meta-ads:${connection.id}`,
     payload: { connectionId: connection.id, adAccountId: connection.adAccountId, triggerType }
   }).select("id").single();
-  if (jobError || !job) throw jobError ?? new Error("Meta Ads sync job could not be created.");
+  if (jobError || !job) {
+    if (jobError?.code === "23505") throw new Error("A Meta Ads sync is already in progress for this account.");
+    throw jobError ?? new Error("Meta Ads sync job could not be created.");
+  }
 
   const { error: startError } = await admin.from("marketing_sync_jobs").update({
     status: "processing",
@@ -59,7 +63,10 @@ export async function syncMetaAdsConnection(connection: MetaSyncConnection, trig
     started_at: queuedAt,
     error_message: null
   }).eq("id", job.id);
-  if (startError) throw startError;
+  if (startError) {
+    await admin.from("marketing_sync_jobs").update({ status: "failed", completed_at: new Date().toISOString(), error_message: startError.message }).eq("id", job.id);
+    throw startError;
+  }
 
   let recordsReceived = 0;
   try {

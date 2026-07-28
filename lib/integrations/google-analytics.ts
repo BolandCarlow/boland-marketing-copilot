@@ -102,7 +102,7 @@ export async function triggerGa4Sync(userId: string) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   if (!secret || !url) throw new Error("GA4 sync is not configured on the server.");
   const response = await fetch(`${url}/functions/v1/ga4-scheduled-refresh`, {
-    method: "POST", headers: { Authorization: `Bearer ${secret}` }, cache: "no-store"
+    method: "POST", headers: { Authorization: `Bearer ${secret}`, "X-Boland-Sync-Trigger": "manual" }, cache: "no-store"
   });
   const payload = await response.json().catch(() => ({})) as { refreshed?: number; failed?: number; error?: string };
   if (!response.ok) throw new Error(payload.error || "The GA4 refresh function could not be started.");
