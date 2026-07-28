@@ -45,14 +45,14 @@ The endpoint returns `202 Accepted` and a job ID. It never calls the upstream pr
 
 Automatic integration schedules use `POST /api/internal/integrations/scheduled`, protected by the same `x-boland-sync-secret` header. The endpoint advances due schedules through the registered provider adapter. All adapters in this foundation are placeholders, so scheduled and manual runs are recorded as `skipped` without making an outbound request.
 
-## Hourly GA4 and Meta Ads sync
+## Daily GA4 and Meta Ads sync
 
 Vercel Cron is the single scheduler for live sources. It calls authenticated internal routes, which then call the corresponding Supabase Edge Function with a provider-specific secret. This keeps scheduler credentials out of the browser and avoids a second Supabase Cron or pg_cron schedule.
 
-- GA4: `0 * * * *` → `/api/internal/sync/ga4-hourly` → `ga4-scheduled-refresh`
-- Meta Ads: `5 * * * *` → `/api/internal/sync/meta-hourly` → `meta-scheduled-sync`
+- GA4: `0 2 * * *` → `/api/internal/sync/ga4-hourly` → `ga4-scheduled-refresh`
+- Meta Ads: `5 2 * * *` → `/api/internal/sync/meta-hourly` → `meta-scheduled-sync`
 
-Meta runs five minutes after GA4 to reduce simultaneous upstream and database load. Connected GA4 properties with valid refresh tokens are eligible automatically. Connected Meta accounts run only when **Automatic sync** is enabled, and only the selected ad account is queried. Both jobs use connection-scoped locks in `marketing_sync_jobs`; a run that outlives 55 minutes is marked failed before a safe retry is allowed.
+Meta runs five minutes after GA4 to reduce simultaneous upstream and database load. Connected GA4 properties with valid refresh tokens are eligible automatically. Connected Meta accounts run only when **Automatic sync** is enabled, and only the selected ad account is queried. Both jobs use connection-scoped locks in `marketing_sync_jobs`; the existing 55-minute overlap safeguard marks a stalled run as failed before a safe retry is allowed.
 
 Required Vercel environment variables are `CRON_SECRET`, `GA4_CRON_SECRET`, `META_SCHEDULER_SECRET`, `NEXT_PUBLIC_SUPABASE_URL`, and `SUPABASE_SERVICE_ROLE_KEY` (alongside the existing application variables). Set the matching provider credentials and secrets in Supabase before deploying the Edge Functions:
 
@@ -68,7 +68,7 @@ supabase functions deploy meta-scheduled-sync --no-verify-jwt
 vercel --prod
 ```
 
-After the next hour, inspect Vercel Cron logs and query `marketing_sync_jobs` and `integration_sync_history` for `provider in ('ga4', 'meta-ads')`. A successful run has a completed job, a `success` history row with record counts, and an updated provider-specific last-sync field. Failed connections record their original safe error message without preventing other connections from finishing.
+After the next scheduled run, inspect Vercel Cron logs and query `marketing_sync_jobs` and `integration_sync_history` for `provider in ('ga4', 'meta-ads')`. A successful run has a completed job, a `success` history row with record counts, and an updated provider-specific last-sync field. Failed connections record their original safe error message without preventing other connections from finishing.
 
 ## Organic Social Media analytics
 
