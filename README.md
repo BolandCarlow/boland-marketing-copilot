@@ -70,6 +70,23 @@ vercel --prod
 
 After the next hour, inspect Vercel Cron logs and query `marketing_sync_jobs` and `integration_sync_history` for `provider in ('ga4', 'meta-ads')`. A successful run has a completed job, a `success` history row with record counts, and an updated provider-specific last-sync field. Failed connections record their original safe error message without preventing other connections from finishing.
 
+## Organic Social Media analytics
+
+Organic Facebook and Instagram reporting is intentionally separate from paid Meta Ads. The Social Media Analytics tab uses `social_connections`, `social_profile_snapshots`, and `social_post_metrics`; it does not read `meta_ads_metrics`, advertising spend, leads, or paid-access tokens. The dashboard is ready to display public post previews and aggregated Page/Instagram Business metrics once a dedicated social connection is approved.
+
+No new Meta permission is requested by the current release. The existing Meta Ads connection is limited to `ads_read,business_management`, which is not sufficient for Page or Instagram organic reporting. A separate Organic Social connection is preferred: it avoids silently expanding the existing ads consent and keeps encrypted connection records and token lifecycles separate.
+
+The planned read-only Facebook Login for Business scope set is:
+
+- `pages_show_list` — discover Facebook Pages a signed-in user manages.
+- `pages_read_engagement` — read Page metadata, posts, and supported Page engagement.
+- `instagram_basic` — identify the linked Instagram professional account and its media.
+- `instagram_manage_insights` — read Instagram account and media insights.
+
+Do not request `read_insights`, `ads_management`, publishing, messaging, comments-management, or content-management permissions for this reporting-only connection. Meta’s current Instagram documentation identifies the Instagram and Page read permissions above for Facebook Login for Business; access for accounts outside app roles requires the appropriate Meta Advanced Access/App Review approval. Confirm the exact permission and feature requirements in the Meta App Dashboard immediately before implementation, as Meta can vary required access by endpoint and Page ownership. See Meta’s [Instagram API permissions guide](https://www.postman.com/meta/instagram/documentation/6yqw8pt/instagram-api) and [insights reference](https://www.postman.com/meta/instagram/folder/23987686-f659d7d1-d74c-44e4-9192-9b1e8694c511).
+
+For the future connector, persist only encrypted tokens, aggregated Page/Instagram Business metrics, public post permalinks, and safe public thumbnail URLs. Never store follower identities, private messages, private media, or audience profiles.
+
 ### GA4 record
 
 ```json

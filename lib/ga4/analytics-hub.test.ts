@@ -18,7 +18,7 @@ const data = {
 } satisfies Ga4DashboardData;
 
 test("normalises Analytics source tabs and reports connection and snapshot states", () => {
-  assert.equal(analyticsSource(undefined), "meta"); assert.equal(analyticsSource("ga4"), "ga4"); assert.equal(analyticsSource("invalid"), "meta");
+  assert.equal(analyticsSource(undefined), "meta"); assert.equal(analyticsSource("google-ads"), "google-ads"); assert.equal(analyticsSource("ga4"), "ga4"); assert.equal(analyticsSource("social"), "social"); assert.equal(analyticsSource("invalid"), "meta");
   assert.equal(ga4AnalyticsAvailability(false, null), "connection"); assert.equal(ga4AnalyticsAvailability(true, null), "snapshot"); assert.equal(ga4AnalyticsAvailability(true, data), "ready");
 });
 
