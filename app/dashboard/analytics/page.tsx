@@ -1,7 +1,7 @@
 import { analyticsSource } from "@/lib/analytics/source";
 import { filterMetaMetricsForAdAccount, type MetaMetric } from "@/lib/meta/analytics";
 import { parseGa4GeographicSnapshot, parseGa4Snapshot, type Ga4Snapshot } from "@/lib/ga4/dashboard";
-import { getGa4Connection, getGa4LinkedGoogleAdsCampaigns, type Ga4Connection } from "@/lib/integrations/google-analytics";
+import { getGa4Connection, getGa4LinkedGoogleAdsCampaigns, getSavedGoogleAdsReport, type Ga4Connection } from "@/lib/integrations/google-analytics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsHub } from "./analytics-hub";
@@ -50,6 +50,13 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       return { campaigns: null, status: "Google Analytics connection required", message: "Connect Google Analytics to the linked Carlow property." };
     }
     try {
+      const saved = await getSavedGoogleAdsReport(ga4Connection, setting.account_identifier).catch(() => null);
+      if (saved) {
+        const refreshed = new Intl.DateTimeFormat("en-IE", {
+          dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Dublin"
+        }).format(new Date(saved.refreshed_at));
+        return { campaigns: saved.campaigns, status: "Last daily refresh " + refreshed };
+      }
       return { campaigns: await getGa4LinkedGoogleAdsCampaigns(ga4Connection, setting.account_identifier), status: "Linked via Google Analytics" };
     } catch {
       return { campaigns: null, status: "Report unavailable", message: "Google Analytics could not return campaign reporting for the saved advertiser account." };
