@@ -1,0 +1,42 @@
+.hero {
+  overflow: hidden;
+  padding: clamp(20px, 3.2vw, 36px);
+  border: 1px solid #296047;
+  border-radius: 20px;
+  background:
+    radial-gradient(ellipse at 92% 18%, #31674d 0%, transparent 58%),
+    linear-gradient(110deg, #12372b, #1d503b);
+  color: #eef9f2;
+}
+
+.hero header { padding: 0; }
+.hero h1 { color: inherit; }
+.hero header > div > p:first-child, .hero :global(.executive-header-meta) { color: #d3ebdd; }
+.hero header > div:last-child { flex-shrink: 0; }
+.hero a {
+  min-height: 42px;
+  border-color: #b6ddc8;
+  background: #e2f5e9;
+  color: #173a2b;
+}
+.hero a:hover { background: white; }
+
+.sources {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 18px;
+}
+
+.period {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .hero header { gap: 14px; }
+  .hero header > div:last-child { margin-top: 0; }
+  .sources { grid-template-columns: 1fr; }
+}

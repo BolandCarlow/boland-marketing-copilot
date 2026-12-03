@@ -7,6 +7,10 @@
     {
       "path": "/api/internal/sync/meta-hourly",
       "schedule": "5 2 * * *"
+    },
+    {
+      "path": "/api/internal/sync/google-ads-daily",
+      "schedule": "10 2 * * *"
     }
   ]
 }
