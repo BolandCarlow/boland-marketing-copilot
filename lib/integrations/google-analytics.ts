@@ -84,6 +84,61 @@ export type LinkedGoogleAdsCampaign = {
   keyEvents: number;
 };
 
+function googleAdsCustomerId(accountIdentifier: string) {
+  const id = accountIdentifier.replaceAll("-", "").trim();
+  return /^\d{10}$/.test(id) ? id : null;
+}
+
+export async function getSavedGoogleAdsReport(connection: Ga4Connection, accountIdentifier: string) {
+  const customerId = googleAdsCustomerId(accountIdentifier);
+  if (!customerId) return null;
+  const { data, error } = await createAdminClient().from("google_ads_daily_reports")
+    .select("campaigns,refreshed_at")
+    .eq("user_id", connection.user_id)
+    .eq("property_id", connection.property_id)
+    .eq("customer_id", customerId)
+    .maybeSingle();
+  if (error) throw new Error("The saved Google Ads report could not be loaded.");
+  return data as { campaigns: LinkedGoogleAdsCampaign[]; refreshed_at: string } | null;
+}
+
+export async function refreshScheduledGoogleAdsReports() {
+  const admin = createAdminClient();
+  const { data: settings, error } = await admin.from("integration_settings")
+    .select("user_id,account_identifier")
+    .eq("provider", "google-ads")
+    .not("account_identifier", "is", null);
+  if (error) throw new Error("Could not read the Google Ads integration settings.");
+
+  const outcomes = await Promise.all(settings.map(async (setting) => {
+    try {
+      const customerId = googleAdsCustomerId(setting.account_identifier);
+      const connection = customerId ? await getGa4Connection(setting.user_id) : null;
+      if (!customerId || !connection || connection.needs_reauth) return { status: "skipped" };
+      const refreshedAt = new Date().toISOString();
+      const campaigns = await getGa4LinkedGoogleAdsCampaigns(connection, customerId);
+      const { error: saveError } = await admin.rpc("save_google_ads_daily_report", {
+        report_user: connection.user_id,
+        property: connection.property_id,
+        customer: customerId,
+        report_time: refreshedAt,
+        report_campaigns: campaigns
+      });
+      if (saveError) throw saveError;
+      return { status: "success", records: campaigns.length };
+    } catch (error) {
+      console.error("Google Ads scheduled refresh failed", error instanceof Error ? error.message : "Could not save report.");
+      return { status: "failed" };
+    }
+  }));
+  return {
+    refreshed: outcomes.filter(({ status }) => status === "success").length,
+    skipped: outcomes.filter(({ status }) => status === "skipped").length,
+    failed: outcomes.filter(({ status }) => status === "failed").length,
+    campaigns: outcomes.reduce((total, outcome) => total + (outcome.records ?? 0), 0)
+  };
+}
+
 type GoogleAdsReportResponse = {
   rowCount?: number;
   rows?: Array<{
@@ -93,8 +148,8 @@ type GoogleAdsReportResponse = {
 };
 
 export async function getGa4LinkedGoogleAdsCampaigns(connection: Ga4Connection, accountIdentifier: string) {
-  const accountId = accountIdentifier.replaceAll("-", "").trim();
-  if (!/^\d{10}$/.test(accountId) || !/^\d+$/.test(connection.property_id)) {
+  const accountId = googleAdsCustomerId(accountIdentifier);
+  if (!accountId || !/^\d+$/.test(connection.property_id)) {
     throw new Error("The Google Ads customer ID or Analytics property is invalid.");
   }
   const formattedId = accountId.slice(0, 3) + "-" + accountId.slice(3, 6) + "-" + accountId.slice(6);
