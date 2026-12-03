@@ -1,5 +1,52 @@
-import { DashboardEmpty, DashboardFrame, DashboardKpi, DashboardKpis, DashboardPanel, DashboardSummaries, DashboardTable } from "./analytics-dashboard";
+import Link from "next/link";
+import type { LinkedGoogleAdsCampaign } from "@/lib/integrations/google-analytics";
+import { DashboardEmpty, DashboardFrame, DashboardKpi, DashboardKpis, DashboardPanel, DashboardTable } from "./analytics-dashboard";
 
-const kpis = ["Spend", "Impressions", "Clicks", "Conversions", "CTR", "CPC"];
+const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" });
+const number = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 2 });
 
-export function GoogleAdsAnalyticsDashboard() { return <DashboardFrame title="Google Ads performance" detail="Paid-search reporting will appear when the account is connected." status="Connection preparation"><DashboardKpis>{kpis.map((label) => <DashboardKpi key={label} label={label} value="—"/>)}</DashboardKpis><DashboardPanel title="Performance trend" description="Daily paid-search activity"><DashboardEmpty title="No trend data yet" description="Connect Google Ads to begin collecting daily performance."/></DashboardPanel><DashboardSummaries><DashboardPanel title="Campaign summary" description="Spend, clicks and conversions by campaign"><DashboardEmpty title="No campaign data" description="Your top campaigns will appear here after the first sync."/></DashboardPanel><DashboardPanel title="Channel summary" description="Paid-search performance by channel"><DashboardEmpty title="No channel data" description="Channel performance will appear after the first sync."/></DashboardPanel></DashboardSummaries><DashboardPanel title="Campaign details" description="Complete paid-search campaign performance"><DashboardTable><thead><tr><th>Campaign</th><th>Spend</th><th>Impressions</th><th>Clicks</th><th>CTR</th><th>Conversions</th></tr></thead><tbody><tr><td colSpan={6}>Connect Google Ads to load campaign details.</td></tr></tbody></DashboardTable></DashboardPanel></DashboardFrame>; }
+export function GoogleAdsAnalyticsDashboard({ campaigns, status, message }: {
+  campaigns: LinkedGoogleAdsCampaign[] | null;
+  status: string;
+  message?: string;
+}) {
+  const totals = (campaigns ?? []).reduce((total, row) => ({
+    spend: total.spend + row.spend,
+    clicks: total.clicks + row.clicks,
+    keyEvents: total.keyEvents + row.keyEvents
+  }), { spend: 0, clicks: 0, keyEvents: 0 });
+
+  return (
+    <DashboardFrame title="Google Ads performance" detail="Carlow campaigns · Last 30 complete days · Google Analytics reporting" status={status}>
+      {campaigns ? (
+        <DashboardKpis>
+          <DashboardKpi label="Ads spend" value={money.format(totals.spend)}/>
+          <DashboardKpi label="Ads clicks" value={number.format(totals.clicks)}/>
+          <DashboardKpi label="Cost per click" value={totals.clicks > 0 ? money.format(totals.spend / totals.clicks) : "—"}/>
+          <DashboardKpi label="GA4 key events" value={number.format(totals.keyEvents)}/>
+        </DashboardKpis>
+      ) : null}
+      <DashboardPanel title="Campaign performance">
+        {campaigns?.length ? (
+          <DashboardTable>
+            <thead><tr><th scope="col">Campaign</th><th scope="col">Ads spend</th><th scope="col">Ads clicks</th><th scope="col">GA4 key events</th></tr></thead>
+            <tbody>{campaigns.map((row) => (
+              <tr key={row.id + ":" + row.name}>
+                <th scope="row">{row.name}</th>
+                <td>{money.format(row.spend)}</td>
+                <td>{number.format(row.clicks)}</td>
+                <td>{number.format(row.keyEvents)}</td>
+              </tr>
+            ))}</tbody>
+          </DashboardTable>
+        ) : (
+          <DashboardEmpty
+            title={campaigns ? "No Carlow campaign activity" : status}
+            description={message ?? "No Carlow campaign rows were returned for this period."}
+            action={campaigns ? undefined : <Link className="button" href="/dashboard/settings/integrations">View integrations</Link>}
+          />
+        )}
+      </DashboardPanel>
+    </DashboardFrame>
+  );
+}
