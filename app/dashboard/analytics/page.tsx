@@ -1,7 +1,7 @@
 import { analyticsSource } from "@/lib/analytics/source";
 import { filterMetaMetricsForAdAccount, type MetaMetric } from "@/lib/meta/analytics";
 import { parseGa4GeographicSnapshot, parseGa4Snapshot, type Ga4Snapshot } from "@/lib/ga4/dashboard";
-import { getGa4Connection, type Ga4Connection } from "@/lib/integrations/google-analytics";
+import { getGa4Connection, getGa4LinkedGoogleAdsCampaigns, type Ga4Connection } from "@/lib/integrations/google-analytics";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { AnalyticsHub } from "./analytics-hub";
@@ -34,6 +34,27 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
       ga4ConnectionError = error instanceof Error ? error.message : "Google Analytics connection status could not be read.";
     }
   }
+  const source = analyticsSource(params.source);
+  const googleAds = (async () => {
+    if (!user || source !== "google-ads") return { campaigns: null, status: "Setup required" };
+    const { data: setting, error } = await supabase.from("integration_settings")
+      .select("account_identifier")
+      .eq("user_id", user.id)
+      .eq("provider", "google-ads")
+      .maybeSingle();
+    if (error) return { campaigns: null, status: "Report unavailable", message: "The saved Google Ads account could not be loaded." };
+    if (!setting?.account_identifier) {
+      return { campaigns: null, status: "Setup required", message: "Save the linked Google Ads customer ID in Integrations." };
+    }
+    if (!ga4Connection || ga4Connection.needs_reauth) {
+      return { campaigns: null, status: "Google Analytics connection required", message: "Connect Google Analytics to the linked Carlow property." };
+    }
+    try {
+      return { campaigns: await getGa4LinkedGoogleAdsCampaigns(ga4Connection, setting.account_identifier), status: "Linked via Google Analytics" };
+    } catch {
+      return { campaigns: null, status: "Report unavailable", message: "Google Analytics could not return campaign reporting for the saved advertiser account." };
+    }
+  })();
   const connection = metaConnectionResult.data;
   const metricsResult = connection?.ad_account_id ? await supabase.from("meta_ads_metrics").select("id,ad_account_id,external_campaign_id,metric_date,impressions,reach,clicks,spend,link_clicks,ctr,cpc,cpm,updated_at,campaigns!inner(name,status,meta_effective_status)").eq("ad_account_id", connection.ad_account_id).eq("campaigns.meta_effective_status", "ACTIVE").order("metric_date", { ascending: true }).limit(10_000) : { data: [], error: null };
   const accountTaggedRows = ((metricsResult.data ?? []) as MetricRow[]).map((row) => ({ ...row, adAccountId: row.ad_account_id }));
@@ -52,5 +73,6 @@ export default async function AnalyticsPage({ searchParams }: { searchParams: Pr
   ]) : [{ data: [], error: null }, { data: [], error: null }];
   const socialSnapshots = ((socialSnapshotsResult.data ?? []) as SocialSnapshotRow[]).map((row) => ({ id: row.id, connectionId: row.connection_id, platform: (Array.isArray(row.social_connections) ? row.social_connections[0] : row.social_connections)?.platform ?? "facebook", snapshotDate: row.snapshot_date, followers: row.followers, newFollowers: row.new_followers, unfollows: row.unfollows, profileVisits: row.profile_visits, reach: row.reach, impressions: row.impressions, engagements: row.engagements, videoViews: row.video_views } satisfies SocialProfileSnapshot));
   const socialPosts = ((socialPostsResult.data ?? []) as SocialPostRow[]).map((row) => ({ id: row.id, connectionId: row.connection_id, platform: row.platform, externalPostId: row.external_post_id, permalink: row.permalink, mediaType: row.media_type, thumbnailUrl: row.thumbnail_url, caption: row.caption, publishedAt: row.published_at, assignedBrand: classifySocialBrand({ caption: row.caption, assignedBrand: row.assigned_brand }), reach: row.reach, impressions: row.impressions, engagements: row.engagements, likes: row.likes, comments: row.comments, shares: row.shares, saves: row.saves, videoViews: row.video_views, metricDate: row.metric_date } satisfies SocialPost));
-  return <AnalyticsHub initialSource={analyticsSource(params.source)} meta={<MetaAnalyticsDashboard connection={connection ? { status: connection.connection_status, adAccountId: connection.ad_account_id, adAccountName: connection.ad_account_name, lastSyncStatus: connection.last_sync_status, lastError: connection.last_refresh_error } : null} metrics={metrics} today={new Date().toISOString().slice(0, 10)} dataError={metaConnectionResult.error?.message ?? metricsResult.error?.message ?? null}/>} googleAds={<GoogleAdsAnalyticsDashboard/>} ga4={<Ga4AnalyticsDashboard connection={{ connected: Boolean(ga4Connection && !ga4Connection.needs_reauth), propertyId: ga4Connection?.property_id ?? null, lastError: ga4Connection?.last_error ?? null }} data={ga4Data} geography={ga4Geography} dataError={ga4ConnectionError ?? ga4SnapshotResult.error?.message ?? null}/>} social={<SocialMediaAnalyticsDashboard connected={socialConnections.length > 0} snapshots={socialSnapshots} posts={socialPosts} dataError={socialConnectionResult.error?.message ?? socialSnapshotsResult.error?.message ?? socialPostsResult.error?.message ?? null} today={new Date().toISOString().slice(0, 10)}/>}/>;
+  const googleAdsReport = await googleAds;
+  return <AnalyticsHub initialSource={source} meta={<MetaAnalyticsDashboard connection={connection ? { status: connection.connection_status, adAccountId: connection.ad_account_id, adAccountName: connection.ad_account_name, lastSyncStatus: connection.last_sync_status, lastError: connection.last_refresh_error } : null} metrics={metrics} today={new Date().toISOString().slice(0, 10)} dataError={metaConnectionResult.error?.message ?? metricsResult.error?.message ?? null}/>} googleAds={<GoogleAdsAnalyticsDashboard {...googleAdsReport}/>} ga4={<Ga4AnalyticsDashboard connection={{ connected: Boolean(ga4Connection && !ga4Connection.needs_reauth), propertyId: ga4Connection?.property_id ?? null, lastError: ga4Connection?.last_error ?? null }} data={ga4Data} geography={ga4Geography} dataError={ga4ConnectionError ?? ga4SnapshotResult.error?.message ?? null}/>} social={<SocialMediaAnalyticsDashboard connected={socialConnections.length > 0} snapshots={socialSnapshots} posts={socialPosts} dataError={socialConnectionResult.error?.message ?? socialSnapshotsResult.error?.message ?? socialPostsResult.error?.message ?? null} today={new Date().toISOString().slice(0, 10)}/>}/>;
 }
