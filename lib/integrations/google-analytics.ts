@@ -53,7 +53,7 @@ export async function getGa4Connection(userId: string) {
   return data as Ga4Connection | null;
 }
 
-async function refreshAccessToken(connection: Ga4Connection) {
+async function refreshAccessToken(connection: Ga4Connection, options?: { signal?: AbortSignal; recordReauth?: boolean }) {
   const response = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -63,14 +63,82 @@ async function refreshAccessToken(connection: Ga4Connection) {
       refresh_token: decryptGa4RefreshToken(connection.refresh_token_ciphertext),
       grant_type: "refresh_token"
     }),
-    cache: "no-store"
+    cache: "no-store",
+    signal: options?.signal
   });
   const payload = await response.json().catch(() => ({})) as GoogleTokenResponse;
   if (!response.ok || !payload.access_token) {
-    await createAdminClient().from("ga4_connections").update({ needs_reauth: true, last_error: "Google rejected the refresh token. Reconnect Google Analytics." }).eq("id", connection.id);
+    if (options?.recordReauth !== false) {
+      await createAdminClient().from("ga4_connections").update({ needs_reauth: true, last_error: "Google rejected the refresh token. Reconnect Google Analytics." }).eq("id", connection.id);
+    }
     throw new Error(payload.error_description || "Google rejected the refresh token. Reconnect Google Analytics.");
   }
   return payload.access_token;
+}
+
+export type LinkedGoogleAdsCampaign = {
+  id: string;
+  name: string;
+  spend: number;
+  clicks: number;
+  keyEvents: number;
+};
+
+type GoogleAdsReportResponse = {
+  rowCount?: number;
+  rows?: Array<{
+    dimensionValues?: Array<{ value?: string }>;
+    metricValues?: Array<{ value?: string }>;
+  }>;
+};
+
+export async function getGa4LinkedGoogleAdsCampaigns(connection: Ga4Connection, accountIdentifier: string) {
+  const accountId = accountIdentifier.replaceAll("-", "").trim();
+  if (!/^\d{10}$/.test(accountId) || !/^\d+$/.test(connection.property_id)) {
+    throw new Error("The Google Ads customer ID or Analytics property is invalid.");
+  }
+  const formattedId = accountId.slice(0, 3) + "-" + accountId.slice(3, 6) + "-" + accountId.slice(6);
+  const signal = AbortSignal.timeout(8_000);
+  const accessToken = await refreshAccessToken(connection, { signal, recordReauth: false });
+  const reportLimit = 5000;
+  const response = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${connection.property_id}:runReport`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      dateRanges: [{ startDate: "30daysAgo", endDate: "yesterday" }],
+      dimensions: ["googleAdsCustomerId", "googleAdsCampaignId", "googleAdsCampaignName"].map((name) => ({ name })),
+      metrics: ["advertiserAdCost", "advertiserAdClicks", "keyEvents"].map((name) => ({ name })),
+      dimensionFilter: {
+        andGroup: {
+          expressions: [
+            { filter: { fieldName: "googleAdsCustomerId", inListFilter: { values: [accountId, formattedId] } } },
+            { filter: { fieldName: "googleAdsCampaignName", stringFilter: { matchType: "PARTIAL_REGEXP", value: "\\bcarlow\\b", caseSensitive: false } } },
+            { notExpression: { filter: { fieldName: "googleAdsCampaignName", stringFilter: { matchType: "PARTIAL_REGEXP", value: "\\bwexford\\b", caseSensitive: false } } } }
+          ]
+        }
+      },
+      orderBys: [{ metric: { metricName: "advertiserAdCost" }, desc: true }],
+      currencyCode: "EUR",
+      limit: String(reportLimit)
+    }),
+    signal,
+    cache: "no-store"
+  });
+  if (!response.ok) throw new Error("The linked Google Ads report could not be loaded from Google Analytics.");
+
+  const result = await response.json() as GoogleAdsReportResponse;
+  if ((result.rowCount ?? 0) > reportLimit) throw new Error("The Google Ads report exceeded the campaign limit.");
+  const campaigns: LinkedGoogleAdsCampaign[] = [];
+  for (const row of result.rows ?? []) {
+    const [customer, campaign, label] = row.dimensionValues ?? [];
+    const name = label?.value;
+    const id = campaign?.value;
+    if (!name || !id || customer?.value?.replaceAll("-", "") !== accountId || !/\bcarlow\b/i.test(name) || /\bwexford\b/i.test(name)) continue;
+    const [spend, clicks, keyEvents] = (row.metricValues ?? []).map(({ value }) => Number(value));
+    if (![spend, clicks, keyEvents].every(Number.isFinite)) continue;
+    campaigns.push({ id, name, spend, clicks, keyEvents });
+  }
+  return campaigns;
 }
 
 export async function testGa4Connection(userId: string) {
