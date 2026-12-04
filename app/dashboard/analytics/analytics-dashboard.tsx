@@ -4,12 +4,32 @@ import { useState, type ReactNode } from "react";
 import styles from "./analytics-dashboard.module.css";
 
 export type TrendPoint = { date: string; value: number | null };
-export function DashboardFrame({ title, detail, status, toolbar, children }: { title: string; detail: string; status: string; toolbar?: ReactNode; children: ReactNode }) { return <div className={styles.frame}><header className={styles.header}><div><p className={styles.eyebrow}>Analytics</p><h1 className={styles.title}>{title}</h1><p className={styles.subline}>{detail}</p></div><span className={styles.status}>{status}</span></header>{toolbar}{children}</div>; }
+export function DashboardFrame({ title, detail, status, toolbar, children }: { title: string; detail: string; status: string; toolbar?: ReactNode; children: ReactNode }) {
+  return (
+    <div className={styles.frame}>
+      <header className={styles.header}>
+        <div><h1 className={styles.title}>{title}</h1><p className={styles.subline}>{detail}</p></div>
+        <span className={styles.status}>{status}</span>
+      </header>
+      {toolbar}
+      {children}
+    </div>
+  );
+}
 export function DashboardToolbar({ label, children }: { label: string; children: ReactNode }) { return <div className={styles.toolbar}><span className={styles.toolbarLabel}>{label}</span><div className={styles.toolbarControls}>{children}</div></div>; }
 export function DashboardSegments({ children }: { children: ReactNode }) { return <div className={styles.segments}>{children}</div>; }
 export function DashboardKpis({ children }: { children: ReactNode }) { return <section className={styles.kpis}>{children}</section>; }
 export function DashboardSummaries({ children }: { children: ReactNode }) { return <section className={styles.summaryGrid}>{children}</section>; }
-export function DashboardKpi({ label, value, change }: { label: string; value: string; change?: number | null }) { const state = change === null || change === undefined ? "" : change > 0 ? styles.positive : change < 0 ? styles.negative : ""; return <article className={styles.kpi}><span className={styles.kpiLabel}>{label}</span><strong className={styles.kpiValue}>{value}</strong><span className={`${styles.kpiChange} ${state}`}>{change === null || change === undefined ? "No comparison" : `${change >= 0 ? "+" : ""}${(change * 100).toFixed(1)}% vs previous period`}</span></article>; }
+export function DashboardKpi({ label, value, change }: { label: string; value: string; change?: number | null }) {
+  const direction = change == null ? "" : change > 0 ? styles.positive : change < 0 ? styles.negative : "";
+  return (
+    <article className={styles.kpi}>
+      <span className={styles.kpiLabel}>{label}</span>
+      <strong className={styles.kpiValue}>{value}</strong>
+      {change != null ? <span className={`${styles.kpiChange} ${direction}`}>{change >= 0 ? "+" : ""}{(change * 100).toFixed(1)}% vs previous period</span> : null}
+    </article>
+  );
+}
 export function DashboardPanel({ title, description, action, className = "", children }: { title: string; description?: string; action?: ReactNode; className?: string; children: ReactNode }) { return <section className={`${styles.panel} ${className}`}><header className={styles.panelHead}><div><h2 className={styles.panelTitle}>{title}</h2>{description ? <p className={styles.panelDescription}>{description}</p> : null}</div>{action}</header><div className={styles.panelBody}>{children}</div></section>; }
 export function DashboardTable({ children }: { children: ReactNode }) { return <div className={styles.tableWrap}><table className={styles.table}>{children}</table></div>; }
 export function DashboardEmpty({ title, description, action }: { title: string; description: string; action?: ReactNode }) { return <div className={styles.empty}><strong>{title}</strong><p>{description}</p>{action}</div>; }
