@@ -1,12 +1,92 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { ArrowRight, Mail } from "lucide-react";
+import { type FormEvent, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { AUTH_CALLBACK_URL } from "@/lib/supabase/config";
+import styles from "./auth.module.css";
 
 export function AuthForm({ initialMessage }: { initialMessage?: string }) {
-  const [email, setEmail] = useState(""); const [message, setMessage] = useState(initialMessage ?? ""); const [busy, setBusy] = useState<"email" | "google" | null>(null);
-  async function signIn(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setBusy("email"); setMessage(""); const { error } = await createClient().auth.signInWithOtp({ email, options: { emailRedirectTo: AUTH_CALLBACK_URL } }); setMessage(error ? error.message : "Check your inbox for a secure sign-in link."); setBusy(null); }
-  async function signInWithGoogle() { setBusy("google"); setMessage(""); const { error } = await createClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: AUTH_CALLBACK_URL } }); if (error) { setMessage(error.message); setBusy(null); } }
-  return <main className="auth-shell"><section className="card auth-card"><span className="brand-mark">B</span><p className="eyebrow" style={{ marginTop: 18 }}>Boland Carlow</p><h1>Marketing Copilot</h1><p>Sign in to review your dealership marketing performance.</p><button type="button" className="button w-full mt-6" disabled={busy !== null} onClick={signInWithGoogle}>{busy === "google" ? "Connecting…" : "Continue with Google"}</button><div className="auth-divider">or</div><form onSubmit={signIn} className="form-grid"><label>Work email<input required type="email" value={email} disabled={busy !== null} onChange={(event) => setEmail(event.target.value)} placeholder="you@boland.ie"/></label><button className="button primary" disabled={busy !== null}>{busy === "email" ? "Sending…" : "Email me a sign-in link"}</button></form>{message ? <p className="notice" role="status">{message}</p> : null}</section></main>;
+  const [email, setEmail] = useState("");
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean } | null>(
+    initialMessage ? { text: initialMessage, error: true } : null
+  );
+  const [busy, setBusy] = useState<"email" | "google" | null>(null);
+
+  async function signIn(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy("email");
+    setFeedback(null);
+    try {
+      const { error } = await createClient().auth.signInWithOtp({
+        email: email.trim(),
+        options: { emailRedirectTo: AUTH_CALLBACK_URL }
+      });
+      setFeedback({
+        text: error?.message ?? "Check your inbox for a secure sign-in link.",
+        error: Boolean(error)
+      });
+    } catch {
+      setFeedback({ text: "The email request failed. Please try again.", error: true });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function signInWithGoogle() {
+    setBusy("google");
+    setFeedback(null);
+    try {
+      const { error } = await createClient().auth.signInWithOAuth({
+        provider: "google",
+        options: { redirectTo: AUTH_CALLBACK_URL }
+      });
+      if (!error) return;
+      setFeedback({ text: error.message, error: true });
+    } catch {
+      setFeedback({ text: "Google sign-in could not start. You can try again or sign in by email.", error: true });
+    }
+    setBusy(null);
+  }
+
+  return (
+    <main className={styles.shell}>
+      <div className={styles.layout}>
+        <div className={styles.brandPanel}>
+          <div className={styles.brand}><span aria-hidden="true">B</span>Boland Carlow</div>
+          <p>Marketing <br/>Copilot</p>
+        </div>
+        <section className={styles.signIn} aria-labelledby="sign-in-title">
+          <div className={styles.signInBody}>
+            <h1 id="sign-in-title">Sign in</h1>
+            <p className={styles.intro}>Use your work email to access Marketing Copilot.</p>
+            <form onSubmit={signIn} className={styles.form}>
+              <label htmlFor="sign-in-email">Work email</label>
+              <input
+                id="sign-in-email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                disabled={busy !== null}
+                placeholder="you@boland.ie"
+                onChange={(event) => setEmail(event.target.value)}
+              />
+              <button className="button primary" disabled={busy !== null}>
+                <Mail aria-hidden="true" size={17}/>
+                {busy === "email" ? "Sending…" : "Email me a sign-in link"}
+                <ArrowRight className={styles.arrow} aria-hidden="true" size={16}/>
+              </button>
+            </form>
+            <div className={styles.divider}>or</div>
+            <button type="button" className={["button", styles.google].join(" ")} disabled={busy !== null} onClick={signInWithGoogle}>
+              {busy === "google" ? "Connecting…" : "Continue with Google"}
+            </button>
+            {feedback ? <p className={styles.feedback} data-error={feedback.error} role={feedback.error ? "alert" : "status"}>{feedback.text}</p> : null}
+          </div>
+        </section>
+      </div>
+    </main>
+  );
 }
