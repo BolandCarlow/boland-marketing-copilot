@@ -2,30 +2,26 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { parseFuzeyCounts, parseFuzeyLeadExport } from "./fuzey-data";
+import { fuzeyEnquiryKinds, parseFuzeyLeadExport, type FuzeyEnquiryKind } from "./fuzey-data";
 
 export type FuzeyActionState = { status: "idle" | "success" | "error"; message: string };
 const failure = (message: string): FuzeyActionState => ({ status: "error", message });
 
-export async function saveFuzeySnapshot(_previous: FuzeyActionState, form: FormData): Promise<FuzeyActionState> {
+export async function classifyFuzeyEnquiry(_previous: FuzeyActionState, form: FormData): Promise<FuzeyActionState> {
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
-  if (authError || !user) return failure("Sign in to save Fuzey totals.");
-  const start = String(form.get("period_start") ?? "");
-  const end = String(form.get("period_end") ?? "");
-  try {
-    const sourceCounts = parseFuzeyCounts(start, end, String(form.get("source_counts") ?? ""));
-    const { error } = await supabase.from("fuzey_lead_snapshots").upsert({
-      period_end: end, period_start: start, source_counts: sourceCounts,
-      captured_at: new Date().toISOString(), captured_by: user.id
-    }, { onConflict: "period_end" });
-    if (error) return failure("The Fuzey breakdown could not be saved.");
-    revalidatePath("/dashboard/leads");
-    const total = sourceCounts.reduce((sum, source) => sum + source.leads, 0);
-    return { status: "success", message: `Saved ${total.toLocaleString("en-IE")} Fuzey leads for the 30 days ending ${end}.` };
-  } catch (error) {
-    return failure(error instanceof Error ? error.message : "The Fuzey breakdown could not be saved.");
+  if (authError || !user) return failure("Sign in to review Fuzey enquiries.");
+  const id = String(form.get("enquiry_id") ?? "");
+  const kind = String(form.get("enquiry_kind") ?? "") as FuzeyEnquiryKind;
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id) || !fuzeyEnquiryKinds.includes(kind)) {
+    return failure("Select an enquiry and a classification.");
   }
+  const { data, error } = await supabase.from("leads").update({ fuzey_enquiry_kind: kind })
+    .eq("id", id).eq("import_provider", "fuzey").select("id").maybeSingle();
+  if (error || !data) return failure("The Fuzey classification could not be saved.");
+  revalidatePath("/dashboard/leads");
+  revalidatePath("/dashboard");
+  return { status: "success", message: "Fuzey classification saved." };
 }
 
 export async function importFuzeyEnquiries(_previous: FuzeyActionState, form: FormData): Promise<FuzeyActionState> {

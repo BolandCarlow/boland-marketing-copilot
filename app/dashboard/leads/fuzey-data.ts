@@ -14,11 +14,22 @@ export function rollingFuzeyDates(now = new Date()) {
 }
 
 export type FuzeyCount = { source: string; leads: number };
-export type FuzeySnapshot = {
-  period_start: string;
-  period_end: string;
+export type FuzeySalesBreakdown = {
   source_counts: FuzeyCount[];
-  captured_at: string;
+  unverified: number;
+  service: number;
+};
+
+export const salesLeadFilter = "import_provider.is.null,import_provider.neq.fuzey,fuzey_enquiry_kind.eq.sales";
+export const fuzeyEnquiryKinds = ["unverified", "sales", "service"] as const;
+export type FuzeyEnquiryKind = (typeof fuzeyEnquiryKinds)[number];
+export type FuzeyReviewLead = {
+  id: string;
+  customer: string;
+  source: string;
+  received: string;
+  kind: FuzeyEnquiryKind;
+  url: string;
 };
 
 const knownSources: Record<string, string> = {
@@ -26,30 +37,6 @@ const knownSources: Record<string, string> = {
   donedeal: "DoneDeal", unattributed: "Unattributed"
 };
 const sourceKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
-
-function day(value: string) {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return NaN;
-  const timestamp = Date.parse(value + "T00:00:00Z");
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString().slice(0, 10) === value ? timestamp : NaN;
-}
-
-export function parseFuzeyCounts(start: string, end: string, value: string) {
-  if (day(end) - day(start) !== 29 * dayMs || end > rollingFuzeyDates().end) {
-    throw new Error("Choose 30 complete calendar days. The end date must be yesterday or earlier.");
-  }
-  const counts = new Map<string, FuzeyCount>();
-  const lines = value.trim().split(/\r?\n/);
-  if (lines.length > 30) throw new Error("Enter at most 30 source rows.");
-  for (const line of lines) {
-    const match = line.match(/^([^,\r\n]{1,60}),\s*(\d{1,7})\s*$/);
-    if (!match) throw new Error("Enter each source and its count on a new line, such as Carzone,22.");
-    const label = match[1].trim();
-    const key = sourceKey(label);
-    if (!key || counts.has(key)) throw new Error("Enter one row per Fuzey source.");
-    counts.set(key, { source: knownSources[key] ?? label, leads: Number(match[2]) });
-  }
-  return Array.from(counts.values()).sort((a, b) => b.leads - a.leads || a.source.localeCompare(b.source));
-}
 
 export function parseCsv(text: string) {
   const values: string[][] = [];
