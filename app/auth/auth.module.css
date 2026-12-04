@@ -31,27 +31,21 @@
 }
 
 .brand {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 15px;
-  font-weight: 720;
+  align-self: flex-start;
+  width: clamp(122px, 14vw, 164px);
+  padding: 8px 11px;
+  border-radius: 12px;
+  background: #fff;
 }
 
-.brand span {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  place-items: center;
-  border-radius: 10px;
-  background: #eef4f1;
-  color: #172f26;
-  font-size: 20px;
-  font-weight: 800;
+.brand img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
 
 .brandPanel > p {
-  margin: clamp(44px, 6vw, 84px) 0 0;
+  margin: clamp(32px, 4.8vw, 70px) 0 0;
   font-size: clamp(38px, 5.6vw, 72px);
   font-weight: 700;
   line-height: .99;
@@ -100,7 +94,8 @@
       url("./showroom.webp");
     background-position: center, center 20%;
   }
-  .brandPanel > p { max-width: 13ch; margin-top: 20px; font-size: clamp(32px, 7vw, 48px); }
+  .brand { padding: 6px 9px; border-radius: 9px; }
+  .brandPanel > p { max-width: 13ch; margin-top: 14px; font-size: clamp(32px, 7vw, 48px); }
   .brandPanel br { display: none; }
   .signIn { padding: 28px 24px 32px; }
 }
