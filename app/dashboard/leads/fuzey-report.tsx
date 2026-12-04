@@ -1,18 +1,38 @@
 "use client";
 
 import { useActionState } from "react";
-import { importFuzeyEnquiries, saveFuzeySnapshot, type FuzeyActionState } from "./fuzey-actions";
-import type { FuzeySnapshot } from "./fuzey-data";
+import { classifyFuzeyEnquiry, importFuzeyEnquiries, type FuzeyActionState } from "./fuzey-actions";
+import type { FuzeyReviewLead, FuzeySalesBreakdown } from "./fuzey-data";
 
 const initialState: FuzeyActionState = { status: "idle", message: "" };
 const dayLabel = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
-const refreshedLabel = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Dublin" });
+const enquiryTime = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Dublin" });
 const displayDay = (value: string) => dayLabel.format(new Date(value + "T00:00:00Z"));
 
-export function FuzeyReport({ report, start, end, unavailable }: {
-  report: FuzeySnapshot | null; start: string; end: string; unavailable: boolean
+function FuzeyReviewRow({ lead }: { lead: FuzeyReviewLead }) {
+  const [state, action, pending] = useActionState(classifyFuzeyEnquiry, initialState);
+  return <tr>
+    <td>{enquiryTime.format(new Date(lead.received))}</td>
+    <td><a href={lead.url} target="_blank" rel="noopener noreferrer">{lead.customer} <span className="sr-only">(open in Fuzey)</span></a></td>
+    <td>{lead.source}</td>
+    <td>
+      <form className="import-actions" action={action}>
+        <input type="hidden" name="enquiry_id" value={lead.id}/>
+        <select name="enquiry_kind" aria-label="Enquiry type" defaultValue={lead.kind} key={lead.kind}>
+          <option value="unverified">Needs review</option>
+          <option value="sales">Confirmed sales</option>
+          <option value="service">Service or aftersales</option>
+        </select>
+        <button type="submit" className="button" disabled={pending}>{pending ? "Saving…" : "Save classification"}</button>
+      </form>
+      {state.message ? <p className="small" role={state.status === "error" ? "alert" : "status"}>{state.message}</p> : null}
+    </td>
+  </tr>;
+}
+
+export function FuzeyReport({ report, start, end, unavailable, review }: {
+  report: FuzeySalesBreakdown | null; start: string; end: string; unavailable: boolean; review: FuzeyReviewLead[];
 }) {
-  const [snapshotState, snapshotAction, saving] = useActionState(saveFuzeySnapshot, initialState);
   const [importState, importAction, importing] = useActionState(importFuzeyEnquiries, initialState);
   const sources = report?.source_counts ?? [];
   const total = sources.reduce((sum, source) => sum + source.leads, 0);
@@ -20,42 +40,37 @@ export function FuzeyReport({ report, start, end, unavailable }: {
   return <section className="section card section-card" aria-labelledby="fuzey-source-breakdown">
     <div className="section-heading">
       <div>
-        <h2 className="section-title" id="fuzey-source-breakdown">Fuzey lead source breakdown</h2>
+        <h2 className="section-title" id="fuzey-source-breakdown">Fuzey sales enquiries by source</h2>
         <p className="section-description">
-          {report ? `${displayDay(report.period_start)} to ${displayDay(report.period_end)} · Boland Carlow` : "Rolling 30 complete days for Boland Carlow"}
+          {displayDay(start)} to {displayDay(end)} · Boland Carlow
         </p>
       </div>
-      {report ? <strong>{total.toLocaleString("en-IE")} leads</strong> : null}
+      {report ? <strong>{total.toLocaleString("en-IE")} confirmed sales enquiries</strong> : null}
     </div>
     {unavailable ? <p role="status" className="notice">The Fuzey breakdown is temporarily unavailable.</p> : null}
     {report ? <>
-      <div className="table-scroll">
-        <table className="data-table" aria-label="Fuzey 30-day lead counts">
-          <thead><tr><th scope="col">Source</th><th scope="col">Leads</th></tr></thead>
+      {sources.length ? <div className="table-scroll">
+        <table className="data-table" aria-label="Fuzey 30-day confirmed sales counts">
+          <thead><tr><th scope="col">Source</th><th scope="col">Confirmed sales</th></tr></thead>
           <tbody>{sources.map(({ source, leads }) => <tr key={source}><th scope="row">{source}</th><td>{leads.toLocaleString("en-IE")}</td></tr>)}</tbody>
         </table>
+      </div> : <p className="small">No confirmed Fuzey sales enquiries in this period.</p>}
+      <p className="small">{report.unverified.toLocaleString("en-IE")} awaiting review · {report.service.toLocaleString("en-IE")} classified as service or aftersales</p>
+    </> : null}
+    {review.length ? <details className="mt-4">
+      <summary className="cursor-pointer">Review Fuzey enquiries</summary>
+      <p className="small mt-3">Check the original enquiry in Fuzey. A booking confirmation alone does not establish a sales enquiry.</p>
+      <div className="table-scroll">
+        <table className="data-table" aria-label="Review imported Fuzey enquiries">
+          <thead><tr><th scope="col">Received</th><th scope="col">Enquiry</th><th scope="col">Source</th><th scope="col">Classification</th></tr></thead>
+          <tbody>{review.map(lead => <FuzeyReviewRow key={lead.id} lead={lead}/>)}</tbody>
+        </table>
       </div>
-      <p className="small">Last saved {refreshedLabel.format(new Date(report.captured_at))} Dublin time.</p>
-    </> : !unavailable ? <p className="small">Save a verified Fuzey report to see the breakdown here.</p> : null}
-    <details className="mt-4">
-      <summary className="cursor-pointer">Update Fuzey totals</summary>
-      <form className="form-grid mt-3" action={snapshotAction}>
-        <div className="leads-form-two">
-          <label>Report start date<input name="period_start" required defaultValue={start} placeholder="YYYY-MM-DD"/></label>
-          <label>Report end date<input name="period_end" required defaultValue={end} placeholder="YYYY-MM-DD"/></label>
-        </div>
-        <label>Source counts
-          <textarea name="source_counts" required rows={4} maxLength={2400} placeholder={"Website,78\nWhatsApp,51"}/>
-        </label>
-        <p className="small">Enter one source and count per line, separated by a comma.</p>
-        <button type="submit" className="button primary" disabled={saving}>{saving ? "Saving…" : "Save Fuzey totals"}</button>
-      </form>
-      {snapshotState.message ? <p className="notice" role={snapshotState.status === "error" ? "alert" : "status"}>{snapshotState.message}</p> : null}
-    </details>
+    </details> : null}
     <details className="mt-4">
       <summary className="cursor-pointer">Import Fuzey enquiries</summary>
       <form className="form-grid mt-3" action={importAction}>
-        <p className="small">Choose a lead export from Fuzey Analytics for Boland Carlow. Previously imported enquiries are recognised automatically.</p>
+        <p className="small">Choose a Boland Carlow lead export. New enquiries enter the review list, and previously imported enquiries are recognised automatically.</p>
         <label>Fuzey lead export<input name="fuzey_csv" type="file" accept=".csv,text/csv" required/></label>
         <button type="submit" className="button" disabled={importing}>{importing ? "Importing…" : "Import Fuzey CSV"}</button>
       </form>

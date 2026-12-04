@@ -1,6 +1,6 @@
 import { LeadsWorkspace } from "./leads-workspace";
 import { FuzeyReport } from "./fuzey-report";
-import { isCarlowFuzeyLink, rollingFuzeyDates, type FuzeySnapshot } from "./fuzey-data";
+import { isCarlowFuzeyLink, rollingFuzeyDates, salesLeadFilter, type FuzeyEnquiryKind, type FuzeySalesBreakdown } from "./fuzey-data";
 import "./leads-hub.css";
 import { demoWorkspaceData } from "@/lib/leads/demo-data";
 import type { Lead, LeadOption, LeadStatus, LeadWorkspaceData } from "@/lib/leads/types";
@@ -20,17 +20,26 @@ function asLead(row: Record<string, unknown>): Lead & { fuzeyUrl?: string; fuzey
 
 export default async function LeadsPage() {
   const supabase = await createClient();
-  const [leadResult, sourceResult, salespeopleResult, brandResult, modelResult, spendResult, fuzeyResult] = await Promise.all([
-    supabase.from("leads").select("id,occurred_at,customer_name,email,phone,salesperson,customer_email,customer_phone,registration_or_stock_number,county,campaign_name,status,is_duplicate,is_demo,fuzey_contact_url,fuzey_vehicle_enquiry,lead_sources(name,slug),marketing_sources(name,provider),brands(name),vehicle_models(name),salespeople!leads_assigned_salesperson_id_fkey(id,name),lead_notes(id,body,created_at)").order("occurred_at", { ascending: false }).limit(500),
+  const { start, end } = rollingFuzeyDates();
+  const [leadResult, sourceResult, salespeopleResult, brandResult, modelResult, spendResult, fuzeyResult, reviewResult] = await Promise.all([
+    supabase.from("leads").select("id,occurred_at,customer_name,email,phone,salesperson,customer_email,customer_phone,registration_or_stock_number,county,campaign_name,status,is_duplicate,is_demo,fuzey_contact_url,fuzey_vehicle_enquiry,lead_sources(name,slug),marketing_sources(name,provider),brands(name),vehicle_models(name),salespeople!leads_assigned_salesperson_id_fkey(id,name),lead_notes(id,body,created_at)").or(salesLeadFilter).order("occurred_at", { ascending: false }).limit(500),
     supabase.from("lead_sources").select("id,name").eq("is_active", true).order("name"),
     supabase.from("salespeople").select("id,name").eq("is_active", true).order("name"),
     supabase.from("brands").select("id,name").order("name"),
     supabase.from("vehicle_models").select("id,name").order("name"),
     supabase.from("marketing_spend").select("amount,spend_date").gte("spend_date", new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10)),
-    supabase.from("fuzey_lead_snapshots").select("period_start,period_end,source_counts,captured_at").order("period_end", { ascending: false }).limit(1).maybeSingle()
+    supabase.rpc("fuzey_sales_breakdown", { report_start: start, report_end: end }),
+    supabase.from("leads").select("id,customer_name,occurred_at,fuzey_contact_url,fuzey_enquiry_kind,lead_sources(name)")
+      .eq("import_provider", "fuzey").order("fuzey_enquiry_kind", { ascending: false }).order("occurred_at", { ascending: false }).limit(200)
   ]);
-  const { start, end } = rollingFuzeyDates();
-  const fuzeyPanel = <FuzeyReport start={start} end={end} report={fuzeyResult.data as FuzeySnapshot | null} unavailable={Boolean(fuzeyResult.error)}/>;
+  const review = (reviewResult.data ?? []).flatMap(row => {
+    if (!isCarlowFuzeyLink(row.fuzey_contact_url)) return [];
+    return [{
+      id: row.id as string, customer: row.customer_name as string, received: row.occurred_at as string,
+      source: relationName(row.lead_sources) ?? "Unattributed", kind: row.fuzey_enquiry_kind as FuzeyEnquiryKind, url: row.fuzey_contact_url
+    }];
+  });
+  const fuzeyPanel = <FuzeyReport start={start} end={end} report={fuzeyResult.data as FuzeySalesBreakdown | null} unavailable={Boolean(fuzeyResult.error)} review={review}/>;
   if (leadResult.error || sourceResult.error || salespeopleResult.error || brandResult.error || modelResult.error) return <LeadsWorkspace initialData={demoWorkspaceData} fuzeyPanel={fuzeyPanel} loadError />;
   const option = (rows: { id: string; name: string }[] | null): LeadOption[] => (rows ?? []).map((row) => ({ id: row.id, name: row.name }));
   const data: LeadWorkspaceData = { leads: (leadResult.data ?? []).map((row) => asLead(row as Record<string, unknown>)), sources: option(sourceResult.data), salespeople: option(salespeopleResult.data), brands: option(brandResult.data), models: option(modelResult.data), usingDemoData: false };

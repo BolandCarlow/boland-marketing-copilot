@@ -8,6 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getGa4Connection, getSavedGoogleAdsReport } from "@/lib/integrations/google-analytics";
 import styles from "./home.module.css";
 import { ChartCard, MetricCard, PageHeader, StatusBadge } from "./dashboard-ui";
+import { salesLeadFilter } from "./leads/fuzey-data";
 
 type MetaConnection = { connection_status: string; ad_account_id: string | null; last_sync_at: string | null; last_sync_status: string | null };
 type Lead = { source: unknown; brand: unknown };
@@ -33,8 +34,8 @@ export default async function DashboardPage() {
   ]) : [{ data: null, error: null }, { data: null, error: null }, { data: null, error: null }];
   const metaConnection = metaConnectionResult.data as MetaConnection | null; const ga4Connection = ga4ConnectionResult.data;
   const [leadsCurrentResult, leadsPreviousResult, metaCurrentResult, metaPreviousResult, ga4SnapshotResult, googleAdsReport] = await Promise.all([
-    supabase.from("leads").select("lead_sources(name),brands(name)", { count: "exact" }).gte("occurred_at", `${period.start}T00:00:00.000Z`).lt("occurred_at", `${period.endExclusive}T00:00:00.000Z`).limit(1_000),
-    supabase.from("leads").select("id", { count: "exact", head: true }).gte("occurred_at", `${period.previousStart}T00:00:00.000Z`).lt("occurred_at", `${period.previousEndExclusive}T00:00:00.000Z`),
+    supabase.from("leads").select("lead_sources(name),brands(name)", { count: "exact" }).or(salesLeadFilter).gte("occurred_at", `${period.start}T00:00:00.000Z`).lt("occurred_at", `${period.endExclusive}T00:00:00.000Z`).limit(1_000),
+    supabase.from("leads").select("id", { count: "exact", head: true }).or(salesLeadFilter).gte("occurred_at", `${period.previousStart}T00:00:00.000Z`).lt("occurred_at", `${period.previousEndExclusive}T00:00:00.000Z`),
     metaConnection?.ad_account_id ? supabase.from("meta_ads_metrics").select("spend,impressions,link_clicks").eq("ad_account_id", metaConnection.ad_account_id).gte("metric_date", period.start).lt("metric_date", period.endExclusive).limit(10_000) : Promise.resolve({ data: null, error: null }),
     metaConnection?.ad_account_id ? supabase.from("meta_ads_metrics").select("spend").eq("ad_account_id", metaConnection.ad_account_id).gte("metric_date", period.previousStart).lt("metric_date", period.previousEndExclusive).limit(10_000) : Promise.resolve({ data: null, error: null }),
     user && ga4Connection?.property_id ? supabase.from("ga4_snapshots").select("generated_at,property_id,payload").eq("user_id", user.id).eq("property_id", ga4Connection.property_id).order("generated_at", { ascending: false }).limit(1).maybeSingle() : Promise.resolve({ data: null, error: null }),
