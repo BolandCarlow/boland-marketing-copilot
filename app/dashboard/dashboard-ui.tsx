@@ -26,7 +26,7 @@ export function IconTile({ icon: Icon, tone = "accent", label }: { icon: LucideI
 }
 
 export function MetricCard({ icon, label, value, detail, trend, tone = "accent" }: { icon: LucideIcon; label: string; value: string; detail?: string; trend?: TrendValue; tone?: "accent" | "success" | "warning" | "muted" }) {
-  return <article className={styles.metricCard}><div className={styles.metricTop}><IconTile icon={icon} tone={tone} label={label}/>{trend !== undefined ? <TrendBadge value={trend}/> : null}</div><p className={styles.metricLabel}>{label}</p><strong className={styles.metricValue}>{value}</strong>{detail ? <p className={styles.metricDetail}>{detail}</p> : null}</article>;
+  return <article className={styles.metricCard}><div className={styles.metricTop}><IconTile icon={icon} tone={tone}/>{trend != null ? <TrendBadge value={trend}/> : null}</div><p className={styles.metricLabel}>{label}</p><strong className={styles.metricValue}>{value}</strong>{detail ? <p className={styles.metricDetail}>{detail}</p> : null}</article>;
 }
 
 export function StatusBadge({ status, children }: { status: "connected" | "pending" | "comingSoon" | "live" | "warning" | "neutral"; children: ReactNode }) {

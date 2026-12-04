@@ -2,14 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState, type ReactNode } from "react";
-import { BarChart3, Building2, FileText, LayoutDashboard, LogOut, Map, Megaphone, Moon, PlugZap, Settings, Sparkles, Sun, UsersRound, type LucideIcon } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { BarChart3, Ellipsis, FileText, LayoutDashboard, LogOut, Map, Megaphone, Moon, PlugZap, Sparkles, Sun, UsersRound, type LucideIcon } from "lucide-react";
 
-type NavigationItem = { label: string; href: string; icon: LucideIcon };
+type NavigationItem = { label: string; href: string; icon: LucideIcon; shortLabel?: string };
 
 const primary: NavigationItem[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { label: "Market Intelligence", href: "/dashboard/market-intelligence", icon: Map },
+  { label: "Market Intelligence", shortLabel: "Market", href: "/dashboard/market-intelligence", icon: Map },
   { label: "Leads", href: "/dashboard/leads", icon: UsersRound },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
   { label: "Campaigns", href: "/dashboard/campaigns", icon: Megaphone },
@@ -18,20 +18,39 @@ const primary: NavigationItem[] = [
 
 const secondary: NavigationItem[] = [
   { label: "Integrations", href: "/dashboard/settings/integrations", icon: PlugZap },
-  { label: "AI Insights", href: "/dashboard/ai-insights", icon: Sparkles },
-  { label: "Settings", href: "/dashboard/settings/integrations", icon: Settings },
+  { label: "AI Insights", href: "/dashboard/ai-insights", icon: Sparkles }
 ];
 
-function Navigation({ items, compact = false }: { items: NavigationItem[]; compact?: boolean }) {
-  const pathname = usePathname();
-  return <div className={compact ? "mobile-nav" : "nav-list"}>{items.map(({ label, href, icon: Icon }) => {
-    const active = href === "/dashboard" ? pathname === href : pathname.startsWith(href);
-    return <Link key={label} className="nav-link" href={href} aria-current={active ? "page" : undefined}><Icon aria-hidden="true" className="nav-icon" size={18}/><span>{compact && label === "Integrations" ? "More" : label}</span></Link>;
-  })}</div>;
+const mobileItems = primary.slice(0, 4);
+const moreItems = [...primary.slice(4), ...secondary];
+const isCurrent = (pathname: string, href: string) => pathname === href || (href !== "/dashboard" && pathname.startsWith(href + "/"));
+
+function NavigationLinks({ items, pathname, compact = false, onSelect }: {
+  items: NavigationItem[];
+  pathname: string;
+  compact?: boolean;
+  onSelect?: () => void;
+}) {
+  return items.map(({ label, href, icon: Icon, shortLabel }) => (
+    <Link
+      key={href}
+      className="nav-link"
+      href={href}
+      aria-current={isCurrent(pathname, href) ? "page" : undefined}
+      aria-label={compact && shortLabel ? label : undefined}
+      onClick={onSelect}
+    >
+      <Icon aria-hidden="true" className="nav-icon" size={18}/>
+      <span>{compact && shortLabel ? shortLabel : label}</span>
+    </Link>
+  ));
 }
 
 export function DashboardShell({ children, email, signOut }: { children: ReactNode; email: string; signOut: () => Promise<void> }) {
+  const pathname = usePathname();
+  const mobileMenu = useRef<HTMLDetailsElement>(null);
   const [dark, setDark] = useState(false);
+
   useEffect(() => {
     const saved = window.localStorage.getItem("boland-theme");
     const useDark = saved ? saved === "dark" : window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -45,14 +64,63 @@ export function DashboardShell({ children, email, signOut }: { children: ReactNo
     window.localStorage.setItem("boland-theme", next ? "dark" : "light");
   };
 
-  return <div className="app-shell">
-    <aside className="sidebar">
-      <Link className="brand" href="/dashboard"><span className="brand-mark"><Building2 aria-hidden="true" size={17}/></span><span className="brand-copy"><strong>Boland Carlow</strong><span>Marketing Copilot</span></span></Link>
-      <p className="nav-label">Workspace</p><Navigation items={primary}/>
-      <p className="nav-label">Management</p><Navigation items={secondary}/>
-      <div className="sidebar-footer"><div className="user-profile"><span className="user-avatar" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span><p className="user-email">{email}</p></div><form action={signOut}><button className="quiet-button"><LogOut aria-hidden="true" size={14}/>Sign out</button></form></div>
-    </aside>
-    <div className="main-wrap"><header className="topbar"><span className="topbar-title">Boland Carlow <span>·</span> Marketing Centre</span><button type="button" className="theme-button" onClick={toggleTheme} aria-label={dark ? "Switch to light mode" : "Switch to dark mode"}>{dark ? <Sun aria-hidden="true" size={16}/> : <Moon aria-hidden="true" size={16}/>}</button></header><main className="content">{children}</main></div>
-    <Navigation compact items={[primary[0], primary[1], primary[2], primary[3], secondary[0]]}/>
-  </div>;
+  function closeMobileMenu() {
+    if (mobileMenu.current) mobileMenu.current.open = false;
+  }
+
+  const themeLabel = dark ? "Switch to light mode" : "Switch to dark mode";
+  return (
+    <div className="app-shell">
+      <a className="skip-link" href="#main-content">Skip to content</a>
+      <aside className="sidebar">
+        <Link className="brand" href="/dashboard">
+          <span className="brand-mark" aria-hidden="true">B</span>
+          <span className="brand-copy"><strong>Boland Carlow</strong><span>Marketing Copilot</span></span>
+        </Link>
+        <nav aria-label="Main navigation">
+          <p className="nav-label">Workspace</p>
+          <div className="nav-list"><NavigationLinks items={primary} pathname={pathname}/></div>
+          <p className="nav-label">Tools</p>
+          <div className="nav-list"><NavigationLinks items={secondary} pathname={pathname}/></div>
+        </nav>
+        <div className="sidebar-footer">
+          <div className="user-profile">
+            <span className="user-avatar" aria-hidden="true">{email.slice(0, 1).toUpperCase()}</span>
+            <p className="user-email" title={email}>{email}</p>
+          </div>
+          <form action={signOut}>
+            <button type="submit" className="quiet-button"><LogOut aria-hidden="true" size={15}/>Sign out</button>
+          </form>
+        </div>
+      </aside>
+      <div className="main-wrap">
+        <header className="topbar">
+          <span className="topbar-title"><strong>Boland Carlow</strong><span>Marketing Copilot</span></span>
+          <button type="button" className="theme-button" onClick={toggleTheme} aria-label={themeLabel} title={themeLabel}>
+            {dark ? <Sun aria-hidden="true" size={17}/> : <Moon aria-hidden="true" size={17}/>}
+          </button>
+        </header>
+        <main className="content" id="main-content" tabIndex={-1}>{children}</main>
+      </div>
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        <NavigationLinks items={mobileItems} pathname={pathname} compact onSelect={closeMobileMenu}/>
+        <details ref={mobileMenu} className="mobile-more" onKeyDown={(event) => {
+          if (event.key === "Escape") {
+            closeMobileMenu();
+            mobileMenu.current?.querySelector("summary")?.focus();
+          }
+        }}>
+          <summary className="nav-link" data-active={moreItems.some(({ href }) => isCurrent(pathname, href))}>
+            <Ellipsis aria-hidden="true" className="nav-icon" size={18}/><span>More</span>
+          </summary>
+          <div className="mobile-more-panel">
+            <NavigationLinks items={moreItems} pathname={pathname} onSelect={closeMobileMenu}/>
+            <form action={signOut}>
+              <button type="submit" className="quiet-button"><LogOut aria-hidden="true" size={16}/>Sign out</button>
+            </form>
+          </div>
+        </details>
+      </nav>
+    </div>
+  );
 }

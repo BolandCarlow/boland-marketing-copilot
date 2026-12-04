@@ -1,6 +1,6 @@
 .pageHeader { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; padding: 4px 0 30px; }
-.pageHeader h1 { max-width: 760px; margin: 6px 0 0; color: var(--text); font-size: clamp(31px, 4vw, 46px); line-height: 1.04; letter-spacing: -.052em; }
-.eyebrow { margin: 0; color: var(--accent); font-size: 11px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.pageHeader h1 { max-width: 760px; margin: 6px 0 0; color: var(--text); font-size: clamp(34px, 4vw, 52px); font-weight: 700; line-height: 1.04; letter-spacing: -.054em; }
+.eyebrow { margin: 0; color: var(--accent); font-size: 12px; font-weight: 680; }
 .pageIntro { max-width: 700px; margin: 12px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
 .headerMeta, .headerActions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 .headerActions { justify-content: flex-end; }
@@ -9,17 +9,17 @@
 .sectionHeader h2, .cardHeader h3 { margin: 3px 0 0; color: var(--text); font-size: 19px; letter-spacing: -.025em; }
 .sectionHeader p:not(.eyebrow), .cardHeader p { max-width: 620px; margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
 .cardHeading { justify-content: flex-start; }
-.metricCard, .chartCard, .insightCard, .integrationCard, .reportCard { border: 1px solid var(--border); border-radius: 18px; background: var(--surface); box-shadow: var(--shadow-card); }
-.metricCard { min-height: 176px; padding: 18px; }
-.metricLabel { margin: 19px 0 0; color: var(--muted); font-size: 12px; font-weight: 650; }
-.metricValue { display: block; margin-top: 7px; color: var(--text); font-size: clamp(26px, 2.6vw, 34px); letter-spacing: -.05em; line-height: 1; }
+.metricCard, .chartCard, .insightCard, .integrationCard, .reportCard { border: 1px solid var(--border); border-radius: var(--card-radius); background: var(--surface); box-shadow: var(--shadow-card); }
+.metricCard { min-width: 0; min-height: 164px; padding: clamp(15px, 2vw, 22px); }
+.metricLabel { margin: 13px 0 0; color: var(--muted); font-size: 12px; font-weight: 650; line-height: 1.35; }
+.metricValue { display: block; margin-top: 6px; color: var(--text); font-size: clamp(27px, 3.1vw, 42px); font-variant-numeric: tabular-nums; letter-spacing: -.052em; line-height: 1.04; overflow-wrap: anywhere; }
 .metricDetail { margin: 9px 0 0; color: var(--faint); font-size: 11px; line-height: 1.45; }
 .iconTile { display: inline-grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border-radius: 12px; }
 .accent { background: var(--accent-soft); color: var(--accent); }.success { background: var(--success-soft); color: var(--success); }.warning { background: var(--warning-soft); color: var(--warning); }.muted { background: var(--surface-muted); color: var(--muted); }
 .trendBadge, .statusBadge, .brandBadge { display: inline-flex; align-items: center; gap: 5px; width: fit-content; border-radius: 999px; font-size: 10px; font-weight: 750; line-height: 1; }
 .trendBadge { padding: 6px 8px; }.trendLabel { color: currentColor; opacity: .72; font-weight: 600; }.up { background: var(--success-soft); color: var(--success); }.down { background: var(--danger-soft); color: var(--danger); }.neutral { background: var(--surface-muted); color: var(--muted); }
 .statusBadge { padding: 6px 8px; background: var(--surface-muted); color: var(--muted); }.statusDot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }.connected, .live { background: var(--success-soft); color: var(--success); }.pending, .warning { background: var(--warning-soft); color: var(--warning); }.comingSoon { background: var(--surface-muted); color: var(--muted); }
-.chartCard { padding: 20px; }.chartCard + .chartCard { margin-top: 0; }
+.chartCard { min-width: 0; padding: clamp(18px, 2.25vw, 28px); }.chartCard + .chartCard { margin-top: 0; }
 .insightCard { display: flex; gap: 14px; padding: 18px; }.insightCard h3, .integrationCard h3, .reportCard h3 { margin: 5px 0 0; color: var(--text); font-size: 16px; letter-spacing: -.02em; }.insightCard p:not(.insightLabel):not(.recommendedAction), .integrationCard > p, .reportCard p { margin: 7px 0 0; color: var(--muted); font-size: 13px; line-height: 1.55; }.insightLabel { margin: 1px 0 0; color: var(--accent); font-size: 10px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }.recommendedAction { display: flex; align-items: flex-start; gap: 6px; margin: 12px 0 0; color: var(--text); font-size: 12px; font-weight: 650; line-height: 1.45; }
 .integrationCard { min-height: 196px; padding: 18px; }.cardAction { margin-top: 17px; }.reportCard { display: grid; grid-template-columns: auto 1fr; align-items: start; gap: 13px; min-height: 166px; padding: 18px; }.reportCard .cardAction { grid-column: 1 / -1; margin-top: 0; }
 .emptyState { display: grid; min-height: 206px; place-items: center; align-content: center; padding: 27px; color: var(--muted); text-align: center; }.emptyState strong { margin-top: 12px; color: var(--text); font-size: 14px; }.emptyState p { max-width: 360px; margin: 6px 0 0; font-size: 13px; line-height: 1.55; }.emptyState > div { margin-top: 14px; }
