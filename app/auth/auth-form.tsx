@@ -1,10 +1,12 @@
 "use client";
 
 import { ArrowRight, Mail } from "lucide-react";
+import Image from "next/image";
 import { type FormEvent, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { AUTH_CALLBACK_URL } from "@/lib/supabase/config";
 import styles from "./auth.module.css";
+import bolandCarlowLogo from "./boland-carlow-logo.png";
 
 export function AuthForm({ initialMessage }: { initialMessage?: string }) {
   const [email, setEmail] = useState("");
@@ -53,7 +55,9 @@ export function AuthForm({ initialMessage }: { initialMessage?: string }) {
     <main className={styles.shell}>
       <div className={styles.layout}>
         <div className={styles.brandPanel}>
-          <div className={styles.brand}><span aria-hidden="true">B</span>Boland Carlow</div>
+          <div className={styles.brand}>
+            <Image src={bolandCarlowLogo} alt="Boland Carlow" unoptimized/>
+          </div>
           <p>Marketing <br/>Copilot</p>
         </div>
         <section className={styles.signIn} aria-labelledby="sign-in-title">
