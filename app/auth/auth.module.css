@@ -24,8 +24,8 @@
   flex-direction: column;
   padding: clamp(26px, 4.2vw, 54px);
   background:
-    linear-gradient(109deg, rgba(13, 17, 16, .69), transparent 82%),
-    url("./showroom.webp") center 74% / cover no-repeat,
+    linear-gradient(180deg, rgba(13, 17, 16, .76), rgba(13, 17, 16, .56) 42%, rgba(13, 17, 16, .08) 74%),
+    url("./showroom.webp") center / cover no-repeat,
     #171c1b;
   color: #f8faf9;
 }
@@ -96,9 +96,9 @@
     min-height: 218px;
     padding: 21px;
     background-image:
-      linear-gradient(180deg, rgba(10, 14, 14, .8), rgba(13, 17, 16, .44) 64%, rgba(13, 17, 16, .14)),
+      linear-gradient(180deg, rgba(13, 17, 16, .74), rgba(13, 17, 16, .56) 49%, rgba(13, 17, 16, .08) 85%),
       url("./showroom.webp");
-    background-position: center, center 78%;
+    background-position: center, center 20%;
   }
   .brandPanel > p { max-width: 13ch; margin-top: 20px; font-size: clamp(32px, 7vw, 48px); }
   .brandPanel br { display: none; }
