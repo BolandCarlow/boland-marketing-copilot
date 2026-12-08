@@ -8,8 +8,8 @@ const dublinTime = new Intl.DateTimeFormat("sv-SE", {
 export function rollingFuzeyDates(now = new Date()) {
   const today = Date.parse(dublinDay.format(now) + "T00:00:00Z");
   return {
-    start: new Date(today - 30 * dayMs).toISOString().slice(0, 10),
-    end: new Date(today - dayMs).toISOString().slice(0, 10)
+    start: new Date(today - 29 * dayMs).toISOString().slice(0, 10),
+    end: new Date(today).toISOString().slice(0, 10)
   };
 }
 
@@ -34,7 +34,7 @@ export type FuzeyReviewLead = {
 
 const knownSources: Record<string, string> = {
   website: "Website", whatsapp: "WhatsApp", carzone: "Carzone", carsireland: "CarsIreland",
-  donedeal: "DoneDeal", unattributed: "Unattributed"
+  donedeal: "DoneDeal", sms: "SMS", unattributed: "Unattributed"
 };
 const sourceKey = (name: string) => name.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -66,7 +66,7 @@ export function parseCsv(text: string) {
 }
 
 export function isCarlowFuzeyLink(value: unknown): value is string {
-  return typeof value === "string" && /^https:\/\/app\.fuzey\.io\/438\/contacts\/\d{1,24}$/.test(value);
+  return typeof value === "string" && /^https:\/\/app\.fuzey\.io\/438\/(contacts|inbox)\/\d{1,24}$/.test(value);
 }
 
 function fuzeyTimestamp(value: string) {
@@ -77,6 +77,32 @@ function fuzeyTimestamp(value: string) {
     .map(candidate => new Date(candidate))
     .filter(candidate => dublinTime.format(candidate) === value);
   return options.length === 1 ? options[0].toISOString() : null;
+}
+
+export function parseOpenFuzeyEnquiries(value: string) {
+  const rows = value.trim().split(/\r?\n/).filter(row => row.trim());
+  if (!value.trim() || rows.length > 500) throw new Error("Enter 1 to 500 vehicle enquiries.");
+  const entries = new Map<string, {
+    external_id: string; occurred_at: string; source: string; contact_url: string; vehicle_enquiry: string | null;
+  }>();
+
+  rows.forEach((row, index) => {
+    const [received = "", inputSource = "", link = "", vehicle = "", ...extra] = row.split("\t").map(field => field.trim());
+    const url = link.replace(/(\/inbox\/\d{1,24})\?tab=team$/, "$1");
+    const timestamp = fuzeyTimestamp(received.length === 16 ? received + ":00" : received);
+    const source = knownSources[sourceKey(inputSource)];
+    if (!timestamp || !source || !isCarlowFuzeyLink(url) || vehicle.length > 200 || extra.length) {
+      throw new Error(`Row ${index + 1} needs a Dublin date and time, a source and a Boland Carlow Fuzey inbox or contact link.`);
+    }
+    const minute = timestamp.slice(0, 16) + ":00.000Z";
+    const externalId = [url.includes("/inbox/") ? "inbox:" + url.split("/").at(-1) : url.split("/").at(-1), minute, source].join("|");
+    const existing = entries.get(externalId);
+    entries.set(externalId, {
+      external_id: externalId, occurred_at: minute, source, contact_url: url,
+      vehicle_enquiry: existing?.vehicle_enquiry ?? (vehicle || null)
+    });
+  });
+  return [...entries.values()];
 }
 
 export function parseFuzeyLeadExport(text: string) {
@@ -95,7 +121,8 @@ export function parseFuzeyLeadExport(text: string) {
     const url = get("Contact Link");
     const vehicle = get("Vehicle Enquiry");
     const stock = get("Registration or Stock");
-    if (get("Merchant Name") !== "Boland Carlow" || !name || name.length > 200 || !date || !isCarlowFuzeyLink(url) || vehicle.length > 200 || stock.length > 50) {
+    if (get("Merchant Name") !== "Boland Carlow" || !name || name.length > 200 || !date
+      || !isCarlowFuzeyLink(url) || !url.includes("/contacts/") || vehicle.length > 200 || stock.length > 50) {
       throw new Error(`Row ${index + 2} has invalid Carlow enquiry data.`);
     }
     const externalId = [url.split("/").at(-1), date, source].join("|");

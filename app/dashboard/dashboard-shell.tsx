@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { BarChart3, Ellipsis, FileText, LayoutDashboard, LogOut, Map, Megaphone, Moon, PlugZap, Sparkles, Sun, UsersRound, type LucideIcon } from "lucide-react";
+import { BarChart3, Ellipsis, FileText, LayoutDashboard, LogOut, Map, Megaphone, Moon, PlugZap, Sparkles, Sun, UsersRound, Wallet, type LucideIcon } from "lucide-react";
 
 type NavigationItem = { label: string; href: string; icon: LucideIcon; shortLabel?: string };
 
@@ -12,6 +12,7 @@ const primary: NavigationItem[] = [
   { label: "Market Intelligence", shortLabel: "Market", href: "/dashboard/market-intelligence", icon: Map },
   { label: "Leads", href: "/dashboard/leads", icon: UsersRound },
   { label: "Analytics", href: "/dashboard/analytics", icon: BarChart3 },
+  { label: "Spend", href: "/dashboard/spend", icon: Wallet },
   { label: "Campaigns", href: "/dashboard/campaigns", icon: Megaphone },
   { label: "Reports", href: "/dashboard/reports", icon: FileText },
 ];
