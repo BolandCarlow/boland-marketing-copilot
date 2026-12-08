@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { saveAnnualBudget, saveMarketingInvoice, type SpendFormState } from "./spend-actions";
-import { spendCategories, type Invoice, type SpendCategory } from "./spend-data";
+import { maxInvoiceAttachmentBytes, spendCategories, type Invoice, type SpendCategory } from "./spend-data";
 import styles from "./spend.module.css";
 
 const initialState: SpendFormState = { status: "idle", message: "" };
@@ -56,6 +56,22 @@ export function InvoiceForm({ year, today, category, invoice }: {
       <label>Description (optional)
         <input name="description" maxLength={240} defaultValue={data?.description ?? invoice?.description ?? ""}/>
       </label>
+    </div>
+    <div className={styles.attachmentField}>
+      <label>{invoice?.attachment_name ? "Replace invoice attachment (optional)" : "Invoice attachment (optional)"}
+        <input type="file" name="attachment" accept=".pdf,.png,application/pdf,image/png"
+          aria-describedby="invoice-attachment-help"
+          onChange={event => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            input.setCustomValidity(file && file.size > maxInvoiceAttachmentBytes ? "Choose a PDF or PNG up to 4 MB." : "");
+            if (!input.validity.valid) input.reportValidity();
+          }}/>
+      </label>
+      <small id="invoice-attachment-help">PDF or PNG up to 4 MB.</small>
+      {invoice?.attachment_name ? <a className={styles.textLink} href={`/api/spend/invoices/${invoice.id}/attachment`}>
+        Download {invoice.attachment_name}
+      </a> : null}
     </div>
     <div className={styles.formActions}>
       <button className={styles.primaryButton} disabled={pending}>{pending ? "Saving…" : invoice ? "Save changes" : "Add invoice"}</button>

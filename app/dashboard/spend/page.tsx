@@ -2,7 +2,7 @@ import Link from "next/link";
 import { createClient } from "@/lib/supabase/server";
 import { DataTable, PageHeader, SectionHeader } from "../dashboard-ui";
 import { BudgetForm, InvoiceForm } from "./spend-forms";
-import { isSpendCategory, parseSpendYear, spendCategories, todayInDublin, type Invoice, type SpendCategory } from "./spend-data";
+import { invoiceIdPattern, isSpendCategory, parseSpendYear, spendCategories, todayInDublin, type Invoice, type SpendCategory } from "./spend-data";
 import styles from "./spend.module.css";
 
 type SpendParams = { year?: string; category?: string; edit?: string; page?: string };
@@ -17,11 +17,11 @@ export default async function SpendPage({ searchParams }: { searchParams: Promis
   const today = todayInDublin();
   const year = parseSpendYear(params.year ?? "") ?? Number(today.slice(0, 4));
   const category = params.category && isSpendCategory(params.category) ? params.category : undefined;
-  const edit = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(params.edit ?? "") ? params.edit : undefined;
+  const edit = invoiceIdPattern.test(params.edit ?? "") ? params.edit : undefined;
   const page = /^\d{1,5}$/.test(params.page ?? "") ? Math.max(1, Number(params.page)) : 1;
   const start = `${year}-01-01`;
   const end = `${year + 1}-01-01`;
-  const invoiceFields = "id,invoice_date,supplier,reference,category,description,amount";
+  const invoiceFields = "id,invoice_date,supplier,reference,category,description,amount,attachment_name";
   const supabase = await createClient();
   const invoices = supabase.from("marketing_invoices").select(invoiceFields, { count: "exact" })
     .gte("invoice_date", start).lt("invoice_date", end);
@@ -109,7 +109,12 @@ export default async function SpendPage({ searchParams }: { searchParams: Promis
         <tbody>{ledger.map(row => <tr key={row.id}>
           <td>{dateLabel.format(new Date(row.invoice_date + "T00:00:00Z"))}</td>
           <td>{row.supplier}</td>
-          <td>{row.reference}{row.description ? <small className={styles.description}>{row.description}</small> : null}</td>
+          <td>
+            {row.reference}
+            {row.description ? <small className={styles.description}>{row.description}</small> : null}
+            {row.attachment_name ? <a className={`${styles.textLink} ${styles.attachmentLink}`}
+              href={`/api/spend/invoices/${row.id}/attachment`}>Download {row.attachment_name}</a> : null}
+          </td>
           <td>{spendCategories.find(item => item.id === row.category)?.label ?? row.category}</td>
           <td>{money.format(Number(row.amount))}</td>
           <td><Link className={styles.textLink} href={`${selectedHref}&page=${page}&edit=${row.id}#invoices`}

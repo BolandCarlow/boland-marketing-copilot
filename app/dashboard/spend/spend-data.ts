@@ -19,7 +19,34 @@ export type Invoice = {
   category: SpendCategory;
   description: string | null;
   amount: number;
+  attachment_name: string | null;
 };
+
+export const invoiceAttachmentBucket = "marketing-invoice-documents";
+export const maxInvoiceAttachmentBytes = 4 * 1024 * 1024;
+export const invoiceIdPattern = /^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i;
+
+const invoiceFileTypes = {
+  pdf: { mime: "application/pdf", signature: [0x25, 0x50, 0x44, 0x46, 0x2d] },
+  png: { mime: "image/png", signature: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] }
+} as const;
+
+export async function inspectInvoiceAttachment(file: File) {
+  if (!file.size || file.size > maxInvoiceAttachmentBytes) {
+    throw new Error("Choose a PDF or PNG up to 4 MB.");
+  }
+  const name = (file.name.split(/[\\/]/).at(-1) ?? "").replace(/[\x00-\x1f\x7f]/g, "").trim();
+  const extension = name.match(/\.(pdf|png)$/i)?.[1].toLowerCase();
+  if (name.length < 5 || name.length > 180 || (extension !== "pdf" && extension !== "png")) {
+    throw new Error("Choose a PDF or PNG with a filename up to 180 characters.");
+  }
+  const type = invoiceFileTypes[extension];
+  const header = new Uint8Array(await file.slice(0, type.signature.length).arrayBuffer());
+  if (!type.signature.every((byte, index) => byte === header[index])) {
+    throw new Error("The document does not match its PDF or PNG extension.");
+  }
+  return { name, extension, mime: type.mime };
+}
 
 const dublinDate = new Intl.DateTimeFormat("sv-SE", {
   timeZone: "Europe/Dublin", year: "numeric", month: "2-digit", day: "2-digit"

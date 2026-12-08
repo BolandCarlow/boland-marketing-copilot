@@ -37,6 +37,11 @@
 .page button:disabled { opacity: .65; cursor: wait; }
 .formMessage { margin: 0; align-self: center; color: var(--success); font-size: 13px; }
 .formMessage[data-error="true"] { color: var(--danger); }
+.attachmentField { display: grid; justify-items: start; gap: 5px; }
+.attachmentField label { width: min(460px, 100%); }
+.attachmentField input::file-selector-button { margin-right: 10px; color: var(--text); }
+.attachmentField small { color: var(--muted); font-size: 12px; }
+.attachmentLink { display: block; width: fit-content; margin-top: 4px; white-space: normal; overflow-wrap: anywhere; }
 .description { display: block; margin-top: 3px; white-space: normal; }
 .textLink { color: var(--accent); text-underline-offset: 3px; text-decoration: underline; font-weight: 650; }
 .pagination { align-items: center; justify-content: flex-end; gap: 15px; font-size: 13px; }
