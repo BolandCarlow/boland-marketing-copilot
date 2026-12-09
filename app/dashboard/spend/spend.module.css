@@ -10,13 +10,21 @@
 .budgetFigures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; margin: 8px 0 16px; }
 .budgetFigures strong { font-size: clamp(28px, 4vw, 48px); line-height: 1.15; letter-spacing: -.05em; }
 .budgetFigures span, .meterLabels, .category small, .empty, .description, .pagination { color: var(--muted); }
-.meter { display: block; width: 100%; height: 12px; appearance: none; border: 0; border-radius: 999px; overflow: hidden; background: var(--surface-muted); accent-color: var(--accent); }
-.meter::-webkit-progress-bar { background: var(--surface-muted); }
-.meter::-webkit-progress-value { background: var(--accent); border-radius: 999px; }
-.meter::-moz-progress-bar { background: var(--accent); border-radius: 999px; }
-.meter[data-over="true"]::-webkit-progress-value { background: var(--danger); }
-.meter[data-over="true"]::-moz-progress-bar { background: var(--danger); }
+.budget { --skoda: #278248; --volvo: #233965; --peugeot: #1477d4; --mazda: #c53b44; }
+:global(.dark) .budget { --skoda: #49af65; --volvo: #45639e; --peugeot: #459efa; --mazda: #ed6571; }
+.budget [data-brand="skoda"] { --brand-fill: var(--skoda); }
+.budget [data-brand="volvo"] { --brand-fill: var(--volvo); }
+.budget [data-brand="peugeot"] { --brand-fill: var(--peugeot); }
+.budget [data-brand="mazda"] { --brand-fill: var(--mazda); }
+.budget [data-brand="general"] { --brand-fill: var(--faint); }
+.meter { display: flex; width: 100%; height: 12px; border-radius: 999px; overflow: hidden; background: var(--surface-muted); }
+.meterSegment { flex: 0 0 auto; background-color: var(--brand-fill); }
 .meterLabels { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 9px; font-size: 13px; }
+.meterLabels [data-over="true"] { color: var(--danger); font-weight: 650; }
+.meterLegend { display: flex; flex-wrap: wrap; gap: 7px 18px; padding: 0; margin: 14px 0 0; list-style: none; }
+.meterLegend li { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
+.meterLegend strong { color: var(--text); font-weight: 650; }
+.meterSwatch { flex: 0 0 10px; height: 10px; border-radius: 3px; background-color: var(--brand-fill); }
 .budgetForm, .yearForm, .formActions, .pagination { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .budgetForm { margin-top: 18px; }
 .budgetForm input { width: min(185px, 100%); }
