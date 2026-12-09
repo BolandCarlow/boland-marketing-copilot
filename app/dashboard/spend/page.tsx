@@ -11,6 +11,13 @@ const money = new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR
 const percent = new Intl.NumberFormat("en-IE", { maximumFractionDigits: 1 });
 const dateLabel = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
 const pageSize = 25;
+const budgetGroups = [
+  { id: "skoda", label: "Škoda", categories: ["new-skoda", "used-skoda"] },
+  { id: "volvo", label: "Volvo", categories: ["new-volvo", "used-volvo"] },
+  { id: "peugeot", label: "Peugeot", categories: ["new-peugeot", "used-peugeot"] },
+  { id: "mazda", label: "Mazda", categories: ["new-mazda", "used-mazda"] },
+  { id: "general", label: "General marketing", categories: ["general"] }
+] as const satisfies readonly { id: string; label: string; categories: readonly SpendCategory[] }[];
 
 export default async function SpendPage({ searchParams }: { searchParams: Promise<SpendParams> }) {
   const params = await searchParams;
@@ -38,9 +45,15 @@ export default async function SpendPage({ searchParams }: { searchParams: Promis
   const budget = budgetResult.data ? Number(budgetResult.data.amount) : null;
   const categoryTotals = (totalsResult.data ?? []) as CategoryTotal[];
   const totals = new Map(categoryTotals.map(row => [row.category, row]));
-  const spent = categoryTotals.reduce((cents, row) => cents + Math.round(Number(row.spent) * 100), 0) / 100;
+  const budgetSegments = budgetGroups.map(({ id, label, categories }) => ({
+    id,
+    label,
+    cents: categories.reduce((sum, category) => sum + Math.round(Number(totals.get(category)?.spent ?? 0) * 100), 0)
+  }));
+  const spent = budgetSegments.reduce((sum, segment) => sum + segment.cents, 0) / 100;
   const usage = budget ? spent / budget * 100 : 0;
   const isOver = budget !== null && spent > budget;
+  const meterScale = Math.max(budget ?? 0, spent) * 100;
   const ledger = (invoicesResult.data ?? []) as Invoice[];
   const invoice = editResult?.data as Invoice | undefined;
   const categoryLabel = spendCategories.find(item => item.id === category)?.label;
@@ -65,13 +78,28 @@ export default async function SpendPage({ searchParams }: { searchParams: Promis
           </p>}
       </div>
       {!budgetResult.error && !totalsResult.error && budget !== null ? <>
-        <progress className={styles.meter} value={Math.min(usage, 100)} max={100}
-          aria-label="Annual marketing budget used" aria-valuetext={`${percent.format(usage)}% used`}
-          data-over={isOver}/>
+        <div className={styles.meter} role="meter" aria-label="Annual marketing budget used"
+          aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.min(usage, 100)}
+          aria-valuetext={`${percent.format(usage)}% used`}>
+          {budgetSegments.filter(segment => segment.cents > 0).map(segment =>
+            <span key={segment.id} className={styles.meterSegment} data-brand={segment.id}
+              style={{ width: `${segment.cents / meterScale * 100}%` }}
+              title={`${segment.label} · ${money.format(segment.cents / 100)}`} aria-hidden="true"/>
+          )}
+        </div>
         <div className={styles.meterLabels}>
           <strong>{percent.format(usage)}% used</strong>
-          <span>{money.format(Math.abs(budget - spent))} {isOver ? "over budget" : "remaining"}</span>
+          <span data-over={isOver}>{money.format(Math.abs(budget - spent))} {isOver ? "over budget" : "remaining"}</span>
         </div>
+        <ul className={styles.meterLegend} aria-label="Marketing spend by brand">
+          {budgetSegments.filter(segment => segment.id !== "general" || segment.cents > 0).map(segment =>
+            <li key={segment.id} data-brand={segment.id}>
+              <span className={styles.meterSwatch} aria-hidden="true"/>
+              <span>{segment.label}</span>
+              <strong>{money.format(segment.cents / 100)}</strong>
+            </li>
+          )}
+        </ul>
       </> : null}
       {!budgetResult.error ? <BudgetForm key={year} year={year} budget={budget}/> : null}
     </section>
