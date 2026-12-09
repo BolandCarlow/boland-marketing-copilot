@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
-import { inspectInvoiceAttachment, invoiceAttachmentBucket, invoiceIdPattern, isSpendCategory, parseEuroAmount, parseSpendYear, validInvoiceDate } from "./spend-data";
+import { inspectInvoiceAttachment, invoiceAttachmentBucket, invoiceIdPattern, isSpendCategory, parseEuroAmount, parseSpendYear, spendBrands, validInvoiceDate } from "./spend-data";
 
 export type SpendFormState = {
   status: "idle" | "success" | "error";
@@ -19,17 +19,24 @@ export async function saveAnnualBudget(_previous: SpendFormState, data: FormData
   const year = parseSpendYear(String(data.get("year") ?? ""));
   const amount = parseEuroAmount(fields.amount);
   if (!year || !amount) return formError("Enter a budget greater than zero for the selected year.", fields);
+  const brandId = String(data.get("brand") ?? "");
+  const brand = spendBrands.find(item => item.id === brandId);
+  if (brandId && !brand) return formError("Choose a valid brand budget.", fields);
 
   const supabase = await createClient();
   const { data: { user }, error: authError } = await supabase.auth.getUser();
   if (authError || !user) return formError("Sign in to save the marketing budget.", fields);
 
-  const { error } = await supabase.from("marketing_annual_budgets").upsert({
+  const budgetValues = {
     budget_year: year, amount, updated_at: new Date().toISOString()
-  });
-  if (error) return formError("The marketing budget could not be saved.", fields);
+  };
+  const { error } = brand
+    ? await supabase.from("marketing_brand_budgets").upsert({ ...budgetValues, brand: brand.id })
+    : await supabase.from("marketing_annual_budgets").upsert(budgetValues);
+  const label = brand ? brand.label + " budget" : "marketing budget";
+  if (error) return formError(`The ${label} could not be saved.`, fields);
   revalidatePath("/dashboard/spend");
-  return { status: "success", message: `${year} marketing budget saved.` };
+  return { status: "success", message: `${year} ${label} saved.` };
 }
 
 export async function saveMarketingInvoice(_previous: SpendFormState, data: FormData): Promise<SpendFormState> {

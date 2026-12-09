@@ -11,6 +11,16 @@ export const spendCategories = [
 ] as const;
 
 export type SpendCategory = (typeof spendCategories)[number]["id"];
+
+export const spendBrands = [
+  { id: "skoda", label: "Škoda", categories: ["new-skoda", "used-skoda"] },
+  { id: "volvo", label: "Volvo", categories: ["new-volvo", "used-volvo"] },
+  { id: "peugeot", label: "Peugeot", categories: ["new-peugeot", "used-peugeot"] },
+  { id: "mazda", label: "Mazda", categories: ["new-mazda", "used-mazda"] }
+] as const satisfies readonly { id: string; label: string; categories: readonly SpendCategory[] }[];
+
+export type SpendBrand = (typeof spendBrands)[number];
+
 export type Invoice = {
   id: string;
   invoice_date: string;
