@@ -2,7 +2,7 @@
 
 import { useActionState } from "react";
 import { saveAnnualBudget, saveMarketingInvoice, type SpendFormState } from "./spend-actions";
-import { maxInvoiceAttachmentBytes, spendCategories, type Invoice, type SpendCategory } from "./spend-data";
+import { maxInvoiceAttachmentBytes, spendCategories, type Invoice, type SpendBrand, type SpendCategory } from "./spend-data";
 import styles from "./spend.module.css";
 
 const initialState: SpendFormState = { status: "idle", message: "" };
@@ -12,15 +12,18 @@ function FormMessage({ state }: { state: SpendFormState }) {
     role={state.status === "error" ? "alert" : "status"}>{state.message}</p> : null;
 }
 
-export function BudgetForm({ year, budget }: { year: number; budget: number | null }) {
+export function BudgetForm({ year, budget, brand }: { year: number; budget: number | null; brand?: SpendBrand }) {
   const [state, action, pending] = useActionState(saveAnnualBudget, initialState);
   return <form className={styles.budgetForm} action={action}>
     <input type="hidden" name="year" value={year}/>
-    <label>Annual budget (€)
+    {brand ? <input type="hidden" name="brand" value={brand.id}/> : null}
+    <label>{brand ? `${brand.label} budget (€)` : "Annual budget (€)"}
       <input name="amount" type="number" step="0.01" min="0.01" max="9999999999.99" required
         key={state.fields?.amount ?? budget} defaultValue={state.fields?.amount ?? budget ?? ""}/>
     </label>
-    <button className={styles.secondaryButton} disabled={pending}>{pending ? "Saving…" : "Save budget"}</button>
+    <button className={styles.secondaryButton} disabled={pending} aria-label={brand ? `Save ${brand.label} budget` : undefined}>
+      {pending ? "Saving…" : "Save budget"}
+    </button>
     <FormMessage state={state}/>
   </form>;
 }

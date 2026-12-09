@@ -1,22 +1,25 @@
 .page { display: grid; gap: clamp(24px, 3vw, 36px); }
-.budget, .invoiceForm {
+.budget, .brandBudgets, .invoiceForm {
   padding: clamp(18px, 3vw, 32px);
   border: 1px solid var(--border);
   border-radius: var(--card-radius);
   background: var(--surface);
   box-shadow: var(--shadow-card);
 }
-.budgetHeading h2 { margin: 0; color: var(--muted); font-size: 15px; font-weight: 650; }
+.budgetHeading h2, .brandBudgets h2 { margin: 0; color: var(--muted); font-size: 15px; font-weight: 650; }
 .budgetFigures { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px 12px; margin: 8px 0 16px; }
 .budgetFigures strong { font-size: clamp(28px, 4vw, 48px); line-height: 1.15; letter-spacing: -.05em; }
 .budgetFigures span, .meterLabels, .category small, .empty, .description, .pagination { color: var(--muted); }
-.budget { --skoda: #278248; --volvo: #233965; --peugeot: #1477d4; --mazda: #c53b44; }
-:global(.dark) .budget { --skoda: #49af65; --volvo: #45639e; --peugeot: #459efa; --mazda: #ed6571; }
-.budget [data-brand="skoda"] { --brand-fill: var(--skoda); }
-.budget [data-brand="volvo"] { --brand-fill: var(--volvo); }
-.budget [data-brand="peugeot"] { --brand-fill: var(--peugeot); }
-.budget [data-brand="mazda"] { --brand-fill: var(--mazda); }
-.budget [data-brand="general"] { --brand-fill: var(--faint); }
+.budgetLayout { display: grid; align-items: start; gap: clamp(14px, 2vw, 22px); --skoda: #278248; --volvo: #233965; --peugeot: #1477d4; --mazda: #c53b44; }
+@media (min-width: 930px) {
+  .budgetLayout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); }
+}
+:global(.dark) .budgetLayout { --skoda: #49af65; --volvo: #45639e; --peugeot: #459efa; --mazda: #ed6571; }
+.budgetLayout [data-brand="skoda"] { --brand-fill: var(--skoda); }
+.budgetLayout [data-brand="volvo"] { --brand-fill: var(--volvo); }
+.budgetLayout [data-brand="peugeot"] { --brand-fill: var(--peugeot); }
+.budgetLayout [data-brand="mazda"] { --brand-fill: var(--mazda); }
+.budgetLayout [data-brand="general"] { --brand-fill: var(--faint); }
 .meter { display: flex; width: 100%; height: 12px; border-radius: 999px; overflow: hidden; background: var(--surface-muted); }
 .meterSegment { flex: 0 0 auto; background-color: var(--brand-fill); }
 .meterLabels { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; margin-top: 9px; font-size: 13px; }
@@ -25,6 +28,19 @@
 .meterLegend li { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; }
 .meterLegend strong { color: var(--text); font-weight: 650; }
 .meterSwatch { flex: 0 0 10px; height: 10px; border-radius: 3px; background-color: var(--brand-fill); }
+.brandBudgets { padding: clamp(16px, 2.4vw, 26px); }
+.brandBudgets h2 { margin-bottom: 12px; }
+.brandBudget { padding: 11px 0; border-top: 1px solid var(--border); }
+.brandBudget:last-child { padding-bottom: 0; }
+.brandBudgetHeader { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 12px; margin-bottom: 7px; }
+.brandBudgetHeader h3 { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 14px; font-weight: 700; }
+.brandBudgetFigures, .brandBudgetNote { margin: 0; color: var(--muted); font-size: 12px; }
+.brandBudgetFigures strong { color: var(--text); }
+.brandBudget .meter { height: 8px; }
+.brandBudget .meterLabels { margin-top: 5px; font-size: 12px; }
+.brandBudgetEdit { margin-top: 6px; }
+.brandBudgetEdit summary { width: fit-content; color: var(--accent); font-size: 12px; font-weight: 650; }
+.brandBudgetEdit .budgetForm { margin-top: 8px; }
 .budgetForm, .yearForm, .formActions, .pagination { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; }
 .budgetForm { margin-top: 18px; }
 .budgetForm input { width: min(185px, 100%); }
