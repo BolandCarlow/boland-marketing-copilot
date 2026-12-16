@@ -152,3 +152,15 @@ Lead statuses are `new`, `contacted`, `qualified`, `appointment`, `won` and `los
 ## Enabling live connectors later
 
 Live connector workers can be added without changing the database or dashboard contracts. Implement the `IntegrationAdapter` contract in `lib/integrations/adapter-registry.ts`, register the provider adapter on the server, retrieve and decrypt credentials inside that adapter, translate upstream records into the documented batch format, and enqueue them. Decryption and provider SDK calls must remain in server-only code.
+## Stock List configuration
+
+Apply the Stock List Supabase migration before deploying. The Copilot uses the existing `CRON_SECRET` to refresh Stock Marketing Insights daily at 06:00 UTC. Team members can also refresh from the Stock List page.
+
+Upload an `.xlsx` full stock export. Each car needs a Make, Model and a unique Stock Number, Registration or VIN. Include Year, New Used, Trim, Fuel, Transmission, Body Type, Kilometres, Asking Price, Date In Stock, Status and Features for better matches. Enter one row per car. Options can be separated by commas, semicolons or line breaks. The page links to a column template that can be opened in Excel and saved as `.xlsx`.
+
+For automatic competitor comparisons, supply an authorised HTTPS feed in `STOCK_MARKET_FEED_URL` and its optional bearer token in `STOCK_MARKET_FEED_TOKEN`. Use a feed licensed for competitor-listing analysis. The endpoint returns a JSON object with `sources` and `listings`.
+
+- `sources` maps each marketplace name to the ISO 8601 timestamp of its last successful collection. The supported names are `DoneDeal`, `Carzone` and `CarsIreland`. Omit a source if its collection failed. The Copilot accepts listings from sources checked within the last 36 hours.
+- Each item in `listings` has `source`, an individual HTTPS advert `url`, `dealer`, `sellerType: "dealer"`, `currency: "EUR"`, numeric `askingPrice`, `make`, `model`, `year`, `condition` (New, Used or Demo), `trim`, `fuel`, `transmission`, `body`, `kilometres` and a string array of `features`. Include `registration` or `vin` when the feed provides it so the Copilot can collapse cross-posts. Used and demo price comparisons require mileage. The feed response limit is 12 MB.
+
+The page shows the sources that supplied current listings and links to the compared ads. A price signal requires at least three eligible listings from two dealers. When the feed is unavailable, the shortlist still uses the uploaded stock and each card links to public marketplace searches.
