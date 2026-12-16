@@ -1,0 +1,120 @@
+import { ageInDays, ageingThreshold, euro, fuelKey, modelKey, normalize, transmissionKey, type MarketListing, type StockInsight, type StockVehicle } from "./model";
+
+function isBolandCarlow(dealer: string) {
+  const key = normalize(dealer);
+  return key.includes("boland") && key.includes("carlow");
+}
+
+function listingKey(listing: MarketListing) {
+  const { dealer, make, model, trim, year, kilometres, askingPrice } = listing;
+  return [normalize(dealer), modelKey(make, model), normalize(trim), year, kilometres, askingPrice].join(":");
+}
+
+function sameMarket(stock: StockVehicle, listing: MarketListing) {
+  if (!stock.year || !listing.year || !stock.condition || stock.condition !== listing.condition) return false;
+  if (Math.abs(stock.year - listing.year) > (stock.condition === "New" ? 0 : 1)) return false;
+  if (!stock.fuel || !stock.transmission || !listing.fuel || !listing.transmission) return false;
+  if (fuelKey(stock.fuel) !== fuelKey(listing.fuel) || transmissionKey(stock.transmission) !== transmissionKey(listing.transmission)) return false;
+  if (stock.body && listing.body && normalize(stock.body) !== normalize(listing.body)) return false;
+  if (stock.condition === "New") return true;
+  const { kilometres } = stock;
+  return kilometres !== null && listing.kilometres !== null &&
+    Math.abs(kilometres - listing.kilometres) <= Math.max(12_000, kilometres * 0.25);
+}
+
+function medianPrice(listings: MarketListing[]) {
+  const middle = Math.floor(listings.length / 2);
+  const price = listings[middle].askingPrice;
+  return listings.length % 2 ? price : (price + listings[middle - 1].askingPrice) / 2;
+}
+
+export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], today: string): StockInsight[] {
+  const internalIds = new Set(vehicles.flatMap(item => [normalize(item.registration), normalize(item.vin)]).filter(Boolean));
+  const market = new Map<string, MarketListing[]>();
+  const seen = new Set<string>();
+  const seenIds = new Set<string>();
+  for (const listing of [...listings].sort((a, b) => a.askingPrice - b.askingPrice)) {
+    if (isBolandCarlow(listing.dealer) || internalIds.has(listing.vehicleId)) continue;
+    const identity = listingKey(listing);
+    if (seen.has(identity) || (listing.vehicleId && seenIds.has(listing.vehicleId))) continue;
+    seen.add(identity);
+    if (listing.vehicleId) seenIds.add(listing.vehicleId);
+    const key = modelKey(listing.make, listing.model);
+    const similar = market.get(key) ?? [];
+    similar.push(listing);
+    market.set(key, similar);
+  }
+
+  const ranked = vehicles.map(vehicle => {
+    const age = ageInDays(vehicle.receivedOn ?? vehicle.firstSeenOn, today);
+    const reasons: string[] = [];
+    let score = Math.min(age, 180) / 4;
+    let label = "Stock review";
+    let action = "Check that the photos, advertised price and vehicle details are up to date.";
+    if (age >= ageingThreshold) {
+      label = "Ageing stock";
+      reasons.push(vehicle.receivedOn ? `${age} days in stock.` : `Tracked for ${age} days since the first stock upload for this car.`);
+      action = "Refresh the listing and feature this car in a targeted stock campaign.";
+      score += age >= 90 ? 35 : 22;
+    }
+
+    const broad = (market.get(modelKey(vehicle.make, vehicle.model)) ?? []).filter(listing => sameMarket(vehicle, listing));
+    const trim = normalize(vehicle.trim);
+    const close = trim ? broad.filter(listing => normalize(listing.trim) === trim) : [];
+    const enoughPrices = close.length >= 3 && new Set(close.map(listing => normalize(listing.dealer))).size >= 2;
+    const median = enoughPrices ? medianPrice(close) : null;
+    const price = vehicle.askingPrice;
+    if (median && price) {
+      const gap = Math.round(Math.abs(price - median));
+      if (price > median && gap >= Math.max(500, median * 0.05)) {
+        label = "Review price";
+        reasons.push(`${euro.format(gap)} above the median asking price of ${close.length} comparable dealer ads.`);
+        action = "Review price and spec with sales before committing more advertising spend.";
+        score += 62;
+      } else if (price < median && gap >= Math.max(300, median * 0.03)) {
+        label = "Price advantage";
+        const cheapestGap = close[0].askingPrice - price;
+        reasons.push(cheapestGap > 0
+          ? `${euro.format(cheapestGap)} below the lowest of ${close.length} comparable dealer asking prices.`
+          : `${euro.format(gap)} below the median asking price of ${close.length} comparable dealer ads.`);
+        action = "Lead with this car’s price and use the linked ads to substantiate any comparison.";
+        score += 60;
+      }
+    } else if (!price) {
+      reasons.push("The stock file has no numeric asking price for this car.");
+      if (label === "Stock review") label = "Missing price";
+      score += 12;
+    }
+
+    const trimEvidence = broad.filter(listing => Boolean(listing.trim));
+    const uncommonTrim = trim && trimEvidence.length >= 8 && close.length <= 1;
+    const featureEvidence = close.filter(listing => listing.features.length > 0);
+    const distinctive = featureEvidence.length >= 5 ? vehicle.features.find(feature => {
+      const key = normalize(feature);
+      return key.length >= 5 && featureEvidence.filter(listing => listing.features.some(item => normalize(item) === key)).length <= 1;
+    }) : undefined;
+    if (uncommonTrim || distinctive) {
+      if (label === "Stock review" || label === "Ageing stock") {
+        label = uncommonTrim ? "Uncommon trim" : "Standout equipment";
+        action = "Show the distinguishing spec in the lead image, ad copy and a short walkaround.";
+      }
+      if (uncommonTrim) reasons.push(`${vehicle.trim} appeared on ${close.length} of ${trimEvidence.length} similar ads with a stated trim.`);
+      if (distinctive) reasons.push(`${distinctive} was listed in at most one of ${featureEvidence.length} comparable ads that reported equipment. Verify it on this car before advertising.`);
+      score += 45;
+    }
+    if (!reasons.length && age) reasons.push(vehicle.receivedOn ? `${age} days in stock.` : `Tracked for ${age} days.`);
+    if (!reasons.length) reasons.push("Check this car’s listing for a price, clear photos and a spec highlight.");
+
+    const examples = (uncommonTrim ? broad : close).slice(0, 5).map(({ source, url, dealer, askingPrice, year, kilometres, trim }) => ({
+      source, url, dealer, askingPrice, year, kilometres, trim
+    }));
+    return {
+      score,
+      insight: { key: vehicle.key, label, reasons, action, age, median, matchCount: close.length, examples }
+    };
+  });
+
+  return ranked.sort((a, b) =>
+    b.score - a.score || b.insight.age - a.insight.age || a.insight.key.localeCompare(b.insight.key)
+  ).slice(0, 5).map(row => row.insight);
+}
