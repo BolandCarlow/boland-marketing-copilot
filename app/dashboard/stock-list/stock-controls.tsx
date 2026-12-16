@@ -2,7 +2,7 @@
 
 import { useActionState, useState } from "react";
 import { ChevronLeft, ChevronRight, RefreshCw, Search, Upload } from "lucide-react";
-import { ageInDays, euro, normalize, vehicleName, type StockVehicle } from "@/lib/stock/model";
+import { euro, normalize, stockAge, vehicleName, type StockVehicle } from "@/lib/stock/model";
 import { DataTable } from "../dashboard-ui";
 import { refreshStockReport, uploadStockWorkbook } from "./actions";
 import styles from "./stock.module.css";
@@ -22,11 +22,11 @@ export function StockUpload({ revision }: { revision: string }) {
   return <form className={styles.upload} action={action}>
     <input type="hidden" name="revision" value={revision}/>
     <div>
-      <label htmlFor="stock-workbook">Excel stock workbook</label>
-      <p>Include make, model and a stock number, registration or VIN for each car. Upload the full active list each time.</p>
+      <label htmlFor="stock-workbook">Stock export (.csv or .xlsx)</label>
+      <p>Upload your full Carzone export or stock file. The Carzone import keeps only Boland Carlow ads from the latest report date.</p>
     </div>
     <div className={styles.uploadControls}>
-      <input id="stock-workbook" type="file" name="stockWorkbook" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required/>
+      <input id="stock-workbook" type="file" name="stockWorkbook" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required/>
       <button className={styles.primaryButton} disabled={pending}>
         <Upload size={16} aria-hidden="true"/>{pending ? "Uploading…" : revision ? "Replace stock list" : "Upload stock"}
       </button>
@@ -46,14 +46,14 @@ export function RefreshInsights() {
 }
 
 export type StockTableRow = Pick<StockVehicle, "key" | "stockNumber" | "registration" | "make" | "model" | "year" | "trim" |
-  "condition" | "kilometres" | "askingPrice" | "receivedOn" | "firstSeenOn">;
+  "condition" | "kilometres" | "askingPrice" | "receivedOn" | "firstSeenOn" | "carzone">;
 
 export function StockTable({ vehicles, today }: { vehicles: StockTableRow[]; today: string }) {
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
   const filtered = vehicles.filter(item => {
-    const row = normalize(`${vehicleName(item)} ${item.trim} ${item.stockNumber} ${item.registration}`);
+    const row = normalize(`${vehicleName(item)} ${item.trim} ${item.stockNumber} ${item.registration} ${item.carzone?.adId ?? ""}`);
     return terms.every(term => row.includes(term));
   });
   const last = Math.max(0, Math.ceil(filtered.length / pageSize) - 1);
@@ -63,21 +63,24 @@ export function StockTable({ vehicles, today }: { vehicles: StockTableRow[]; tod
   return <div className={styles.stockTable}>
     <label className={styles.search}>
       <Search size={16} aria-hidden="true"/>
-      <input aria-label="Search stock" placeholder="Search by model, registration or stock number" value={query} onChange={event => {
+      <input aria-label="Search stock" placeholder="Search by model, registration or reference" value={query} onChange={event => {
         setQuery(event.target.value);
         setPage(0);
       }}/>
     </label>
     <DataTable label="Current stock">
-      <thead><tr><th>Vehicle</th><th>Stock reference</th><th>Condition</th><th>Mileage</th><th>Time in stock</th><th>Asking price</th></tr></thead>
-      <tbody>{rows.length ? rows.map(item => <tr key={item.key}>
-        <th scope="row"><strong>{vehicleName(item)}</strong>{item.trim ? <small className={styles.trim}>{item.trim}</small> : null}</th>
-        <td>{item.stockNumber || item.registration || "—"}</td>
-        <td>{item.condition || "—"}</td>
-        <td>{item.kilometres == null ? "—" : `${number.format(item.kilometres)} km`}</td>
-        <td>{item.receivedOn ? `${ageInDays(item.receivedOn, today)} days` : `${ageInDays(item.firstSeenOn, today)} days tracked`}</td>
-        <td>{item.askingPrice == null ? "—" : euro.format(item.askingPrice)}</td>
-      </tr>) : <tr><td colSpan={6}>No vehicles match this search.</td></tr>}</tbody>
+      <thead><tr><th>Vehicle</th><th>Reference</th><th>Condition</th><th>Mileage</th><th>Age</th><th>Asking price</th></tr></thead>
+      <tbody>{rows.length ? rows.map(item => {
+        const { days, label } = stockAge(item, today);
+        return <tr key={item.key}>
+          <th scope="row"><strong>{vehicleName(item)}</strong>{item.trim ? <small className={styles.trim}>{item.trim}</small> : null}</th>
+          <td>{item.stockNumber || item.registration || item.carzone?.adId || "—"}</td>
+          <td>{item.condition || "—"}</td>
+          <td>{item.kilometres == null ? "—" : `${number.format(item.kilometres)} km`}</td>
+          <td>{days} days {label}</td>
+          <td>{item.askingPrice == null ? "—" : euro.format(item.askingPrice)}</td>
+        </tr>;
+      }) : <tr><td colSpan={6}>No vehicles match this search.</td></tr>}</tbody>
     </DataTable>
     {filtered.length > 0 ? <div className={styles.pagination}>
       <span>{from + 1}–{Math.min(from + pageSize, filtered.length)} of {filtered.length} vehicles</span>

@@ -1,7 +1,7 @@
 import { ArrowRight, CarFront, Clock3, ExternalLink, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { rankStock } from "@/lib/stock/insights";
-import { ageInDays, ageingThreshold, euro, marketplaces, stockDate, vehicleName, type Marketplace, type StockInsight, type StockVehicle } from "@/lib/stock/model";
+import { ageingThreshold, euro, marketplaces, stockAge, stockDate, vehicleName, type Marketplace, type StockInsight, type StockVehicle } from "@/lib/stock/model";
 import type { StockInventory, StockReport } from "@/lib/stock/store";
 import { EmptyState, MetricCard, PageHeader, SectionHeader, StatusBadge } from "../dashboard-ui";
 import { RefreshInsights, StockTable, StockUpload } from "./stock-controls";
@@ -22,7 +22,7 @@ function marketplaceLinks(car: StockVehicle): Record<Marketplace, string> {
 
 function VehicleInsight({ car, insight }: { car: StockVehicle; insight: StockInsight }) {
   const links = marketplaceLinks(car);
-  const tone = ["Ageing stock", "Review price", "Missing price"].includes(insight.label) ? "warning"
+  const tone = ["Ageing stock", "Long-running advert", "Check market price", "Review price", "Missing price"].includes(insight.label) ? "warning"
     : insight.label === "Stock review" ? "neutral" : "connected";
   return <article className={styles.insight}>
     <header>
@@ -44,6 +44,7 @@ function VehicleInsight({ car, insight }: { car: StockVehicle; insight: StockIns
       </li>)}</ul>
     </details> : null}
     <div className={styles.searchLinks} aria-label="Search marketplaces">
+      {car.carzone ? <a href={`${links.Carzone}/fpa/${car.carzone.adId}`} target="_blank" rel="noopener noreferrer">Your Carzone advert<ExternalLink size={12} aria-hidden="true"/></a> : null}
       {marketplaces.map(source => <a key={source} href={links[source]} target="_blank" rel="noopener noreferrer">{source}<ExternalLink size={12} aria-hidden="true"/></a>)}
     </div>
   </article>;
@@ -60,12 +61,13 @@ export default async function StockListPage() {
   const vehicles = inventory?.vehicles ?? [];
   const carByKey = new Map(vehicles.map(car => [car.key, car]));
   const insights = report?.cards ?? rankStock(vehicles, [], today);
-  const ageing = vehicles.filter(car => ageInDays(car.receivedOn ?? car.firstSeenOn, today) >= ageingThreshold).length;
+  const ageing = vehicles.filter(car => stockAge(car, today).days >= ageingThreshold).length;
+  const carzoneDate = vehicles.find(car => car.carzone)?.carzone?.reportDate;
   const priced = vehicles.filter(car => car.askingPrice !== null).length;
   const marketConnected = report?.coverage.some(source => source.state === "current");
   const marketConfigured = Boolean(process.env.STOCK_MARKET_FEED_URL);
-  const tableRows = vehicles.map(({ key, stockNumber, registration, make, model, year, trim, condition, kilometres, askingPrice, receivedOn, firstSeenOn }) =>
-    ({ key, stockNumber, registration, make, model, year, trim, condition, kilometres, askingPrice, receivedOn, firstSeenOn }));
+  const tableRows = vehicles.map(({ key, stockNumber, registration, make, model, year, trim, condition, kilometres, askingPrice, receivedOn, firstSeenOn, carzone }) =>
+    ({ key, stockNumber, registration, make, model, year, trim, condition, kilometres, askingPrice, receivedOn, firstSeenOn, carzone }));
 
   return <div className={styles.page}>
     <PageHeader title="Stock List" description="Manage the active Boland Carlow stock list and see which cars to market today."
@@ -74,7 +76,7 @@ export default async function StockListPage() {
       <StockUpload revision={inventory?.revision ?? ""}/>
       {inventory ? <div className={styles.metrics}>
         <MetricCard icon={CarFront} label="Active vehicles" value={number.format(vehicles.length)}/>
-        <MetricCard icon={Clock3} label="60+ days in stock" value={number.format(ageing)} tone={ageing ? "warning" : "muted"}/>
+        <MetricCard icon={Clock3} label={carzoneDate ? "60+ days advertised" : "60+ days in stock"} value={number.format(ageing)} tone={ageing ? "warning" : "muted"}/>
         <MetricCard icon={TrendingUp} label="Vehicles with asking prices" value={number.format(priced)}/>
       </div> : null}
       <section className={styles.section} aria-label="Stock Marketing Insights">
@@ -91,7 +93,7 @@ export default async function StockListPage() {
                 </StatusBadge>;
               })}
             </div>
-            <p>{report ? `Updated ${reportTime.format(new Date(report.generated_at))}.` : "Today’s shortlist is based on the uploaded stock."}
+            <p>{carzoneDate ? `Carzone export for ${carzoneDate}.` : report ? `Updated ${reportTime.format(new Date(report.generated_at))}.` : "Today’s shortlist is based on the uploaded stock."}
               {marketConnected ? " Price comparisons use advertised asking prices." : " Use the marketplace links to check comparable ads."}</p>
           </div>
           <div className={styles.insightGrid}>
@@ -100,7 +102,7 @@ export default async function StockListPage() {
               return car ? <VehicleInsight key={car.key} car={car} insight={insight}/> : null;
             })}
           </div>
-        </> : <EmptyState icon={CarFront} title="Upload your first stock list" description="Include date in stock, asking price, model year, trim, mileage and equipment to get more specific insights."/>}
+        </> : <EmptyState icon={CarFront} title="Upload your first stock list" description="Use a Carzone export or include asking price, stock age, model year, trim, mileage and equipment in your own file."/>}
       </section>
       {inventory ? <section className={styles.section} aria-label="Current stock">
         <SectionHeader title="Current stock"/>

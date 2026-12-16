@@ -156,7 +156,7 @@ Live connector workers can be added without changing the database or dashboard c
 
 Apply the Stock List Supabase migration before deploying. The Copilot uses the existing `CRON_SECRET` to refresh Stock Marketing Insights daily at 06:00 UTC. Team members can also refresh from the Stock List page.
 
-Upload an `.xlsx` full stock export. Each car needs a Make, Model and a unique Stock Number, Registration or VIN. Include Year, New Used, Trim, Fuel, Transmission, Body Type, Kilometres, Asking Price, Date In Stock, Status and Features for better matches. Enter one row per car. Options can be separated by commas, semicolons or line breaks. The page links to a column template that can be opened in Excel and saved as `.xlsx`.
+Upload a full stock export as CSV or `.xlsx`. For the Carzone dealer report, the Copilot imports Boland Carlow ads from the latest report date and uses Ad ID as the reference. Days on Site and Market Price are shown as dated advert data. For other stock files, each car needs a Make, Model and a unique Stock Number, Registration or VIN. Include Year, New Used, Trim, Fuel, Transmission, Body Type, Kilometres, Asking Price, Date In Stock, Status and Features for better matches. The page links to a CSV column template.
 
 For automatic competitor comparisons, supply an authorised HTTPS feed in `STOCK_MARKET_FEED_URL` and its optional bearer token in `STOCK_MARKET_FEED_TOKEN`. Use a feed licensed for competitor-listing analysis. The endpoint returns a JSON object with `sources` and `listings`.
 

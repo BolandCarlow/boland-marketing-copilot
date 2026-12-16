@@ -1,4 +1,6 @@
-import { ageInDays, ageingThreshold, euro, fuelKey, modelKey, normalize, transmissionKey, type MarketListing, type StockInsight, type StockVehicle } from "./model";
+import { ageInDays, ageingThreshold, euro, fuelKey, modelKey, normalize, stockAge, transmissionKey, type MarketListing, type StockInsight, type StockVehicle } from "./model";
+
+const dateLabel = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
 
 function isBolandCarlow(dealer: string) {
   const key = normalize(dealer);
@@ -46,14 +48,14 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
   }
 
   const ranked = vehicles.map(vehicle => {
-    const age = ageInDays(vehicle.receivedOn ?? vehicle.firstSeenOn, today);
+    const { days: age, label: ageLabel } = stockAge(vehicle, today);
     const reasons: string[] = [];
     let score = Math.min(age, 180) / 4;
     let label = "Stock review";
     let action = "Check that the photos, advertised price and vehicle details are up to date.";
     if (age >= ageingThreshold) {
-      label = "Ageing stock";
-      reasons.push(vehicle.receivedOn ? `${age} days in stock.` : `Tracked for ${age} days since the first stock upload for this car.`);
+      label = ageLabel === "advertised" ? "Long-running advert" : "Ageing stock";
+      reasons.push(`${age} days ${ageLabel}.`);
       action = "Refresh the listing and feature this car in a targeted stock campaign.";
       score += age >= 90 ? 35 : 22;
     }
@@ -80,6 +82,17 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
         action = "Lead with this car’s price and use the linked ads to substantiate any comparison.";
         score += 60;
       }
+    } else if (price && vehicle.carzone?.marketPrice && ageInDays(vehicle.carzone.reportDate, today) <= 7) {
+      const { marketPrice, reportDate } = vehicle.carzone;
+      const gap = Math.round(Math.abs(price - marketPrice));
+      if (gap >= Math.max(500, marketPrice * 0.05)) {
+        label = "Check market price";
+        const direction = price > marketPrice ? "above" : "below";
+        reasons.push(`${euro.format(gap)} ${direction} the Carzone market price in the ${dateLabel.format(new Date(reportDate))} export.`);
+        action = price < marketPrice ? "Check current dealer adverts for the same trim and mileage before promoting the price."
+          : "Check current dealer adverts for the same trim and mileage before changing the price.";
+        score += Math.min(gap / marketPrice * 200, 36);
+      }
     } else if (!price) {
       reasons.push("The stock file has no numeric asking price for this car.");
       if (label === "Stock review") label = "Missing price";
@@ -102,7 +115,7 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
       if (distinctive) reasons.push(`${distinctive} was listed in at most one of ${featureEvidence.length} comparable ads that reported equipment. Verify it on this car before advertising.`);
       score += 45;
     }
-    if (!reasons.length && age) reasons.push(vehicle.receivedOn ? `${age} days in stock.` : `Tracked for ${age} days.`);
+    if (!reasons.length && age) reasons.push(`${age} days ${ageLabel}.`);
     if (!reasons.length) reasons.push("Check this car’s listing for a price, clear photos and a spec highlight.");
 
     const examples = (uncommonTrim ? broad : close).slice(0, 5).map(({ source, url, dealer, askingPrice, year, kilometres, trim }) => ({

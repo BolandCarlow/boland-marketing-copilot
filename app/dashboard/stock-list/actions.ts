@@ -20,10 +20,10 @@ async function signedIn() {
 export async function uploadStockWorkbook(_previous: FormState, formData: FormData): Promise<FormState> {
   if (!await signedIn()) return errorState("Sign in to upload stock.");
   const file = formData.get("stockWorkbook");
-  if (!(file instanceof File)) return errorState("Choose an Excel .xlsx workbook.");
+  if (!(file instanceof File)) return errorState("Choose a CSV or Excel .xlsx stock file.");
   const today = stockDate();
   try {
-    const { vehicles, skipped } = await readStockWorkbook(file, today);
+    const { vehicles, skipped, otherDealers, olderRows } = await readStockWorkbook(file, today);
     const admin = createAdminClient();
     const table = admin.from("stock_list_inventory");
     const { data: current, error: readError } = await table.select("revision, vehicles, uploaded_at")
@@ -53,7 +53,13 @@ export async function uploadStockWorkbook(_previous: FormState, formData: FormDa
     if (saveError) throw saveError;
 
     revalidatePath(path);
-    return { status: "success", message: `${vehicles.length} vehicles uploaded.${skipped ? ` ${skipped} unavailable rows skipped.` : ""}` };
+    const message = [
+      `${vehicles.length} vehicles uploaded.`,
+      otherDealers ? `${otherDealers} rows for other dealerships excluded.` : "",
+      olderRows ? `${olderRows} rows outside the latest report date excluded.` : "",
+      skipped ? `${skipped} unavailable rows skipped.` : ""
+    ].filter(Boolean).join(" ");
+    return { status: "success", message };
   } catch (error) {
     if (error instanceof StockImportError) return errorState(error.message);
     return errorState("The workbook could not be saved. The existing list is still available.");
