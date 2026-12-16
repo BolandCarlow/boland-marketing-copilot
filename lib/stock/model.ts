@@ -23,6 +23,7 @@ export type StockVehicle = Vehicle & {
   vin: string;
   receivedOn: string | null;
   firstSeenOn: string;
+  carzone?: { adId: string; reportDate: string; listedOn: string | null; marketPrice: number | null };
 };
 
 export type MarketListing = Vehicle & {
@@ -62,6 +63,12 @@ export function stockDate(now = new Date()) {
 
 export function ageInDays(date: string, today: string) {
   return Math.max(0, Math.round((Date.parse(today) - Date.parse(date)) / dayMs));
+}
+
+export function stockAge(vehicle: Pick<StockVehicle, "receivedOn" | "carzone" | "firstSeenOn">, today: string) {
+  if (vehicle.receivedOn) return { days: ageInDays(vehicle.receivedOn, today), label: "in stock" };
+  if (vehicle.carzone?.listedOn) return { days: ageInDays(vehicle.carzone.listedOn, vehicle.carzone.reportDate), label: "advertised" };
+  return { days: ageInDays(vehicle.firstSeenOn, today), label: "tracked" };
 }
 
 export function dateBefore(today: string, days: number) {
