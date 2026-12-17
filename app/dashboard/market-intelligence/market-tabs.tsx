@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BrainCircuit, FileText, Gauge, MapPinned, Network, Radar, type LucideIcon } from "lucide-react";
+import { BrainCircuit, FileText, Gauge, MapPinned, Network, Radar, Search, type LucideIcon } from "lucide-react";
 
 const tabs: { label: string; href: string; icon: LucideIcon }[] = [
   { label: "Overview", href: "/dashboard/market-intelligence", icon: Gauge },
   { label: "Geographic Insights", href: "/dashboard/market-intelligence/geographic-insights", icon: MapPinned },
   { label: "Lead Sources", href: "/dashboard/market-intelligence/lead-sources", icon: Network },
   { label: "Vehicle Performance", href: "/dashboard/market-intelligence/vehicle-performance", icon: Radar },
+  { label: "Search Demand", href: "/dashboard/market-intelligence/search-demand", icon: Search },
   { label: "AI Insights", href: "/dashboard/market-intelligence/ai-insights", icon: BrainCircuit },
   { label: "Reports", href: "/dashboard/market-intelligence/reports", icon: FileText },
 ];

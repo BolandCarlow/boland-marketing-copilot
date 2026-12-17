@@ -1,6 +1,11 @@
 import { ageInDays, ageingThreshold, euro, fuelKey, modelKey, normalize, stockAge, transmissionKey, type MarketListing, type StockInsight, type StockVehicle } from "./model";
 
 const dateLabel = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "UTC" });
+export const stockInsightLimit = 10;
+
+export function usedStock(vehicles: StockVehicle[]) {
+  return vehicles.filter(vehicle => vehicle.condition === "Used" && vehicle.kilometres !== 0);
+}
 
 function isBolandCarlow(dealer: string) {
   const key = normalize(dealer);
@@ -47,16 +52,19 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
     market.set(key, similar);
   }
 
-  const ranked = vehicles.map(vehicle => {
+  const ranked = usedStock(vehicles).map(vehicle => {
     const { days: age, label: ageLabel } = stockAge(vehicle, today);
     const reasons: string[] = [];
     let score = Math.min(age, 180) / 4;
     let label = "Stock review";
-    let action = "Check that the photos, advertised price and vehicle details are up to date.";
+    const equipment = vehicle.features.find(feature => !/warranty|alloy|bluetooth/i.test(feature));
+    let action = equipment
+      ? `Show ${equipment.toLowerCase()} in the first few photos and a walkaround. Open the marketplace links and compare the same trim, gearbox and mileage before boosting it.`
+      : "Compare the cash price with three similar dealer ads. Put the mileage, trim and warranty terms in the first lines of the listing.";
     if (age >= ageingThreshold) {
       label = ageLabel === "advertised" ? "Long-running advert" : "Ageing stock";
       reasons.push(`${age} days ${ageLabel}.`);
-      action = "Refresh the listing and feature this car in a targeted stock campaign.";
+      action = "Check the asking price against three similar dealer ads. Refresh the cover photo, add a walkaround and review enquiries after seven days.";
       score += age >= 90 ? 35 : 22;
     }
 
@@ -71,7 +79,7 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
       if (price > median && gap >= Math.max(500, median * 0.05)) {
         label = "Review price";
         reasons.push(`${euro.format(gap)} above the median asking price of ${close.length} comparable dealer ads.`);
-        action = "Review price and spec with sales before committing more advertising spend.";
+        action = `Ask sales to review the €${gap.toLocaleString("en-IE")} gap and set a minimum price. Update the cash price on each marketplace before boosting the listing.`;
         score += 62;
       } else if (price < median && gap >= Math.max(300, median * 0.03)) {
         label = "Price advantage";
@@ -79,7 +87,7 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
         reasons.push(cheapestGap > 0
           ? `${euro.format(cheapestGap)} below the lowest of ${close.length} comparable dealer asking prices.`
           : `${euro.format(gap)} below the median asking price of ${close.length} comparable dealer ads.`);
-        action = "Lead with this car’s price and use the linked ads to substantiate any comparison.";
+        action = `Lead with the ${euro.format(price)} cash price, mileage and trim. Save the comparable ads and use the same price across every listing.`;
         score += 60;
       }
     } else if (price && vehicle.carzone?.marketPrice && ageInDays(vehicle.carzone.reportDate, today) <= 7) {
@@ -89,8 +97,8 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
         label = "Check market price";
         const direction = price > marketPrice ? "above" : "below";
         reasons.push(`${euro.format(gap)} ${direction} the Carzone market price in the ${dateLabel.format(new Date(reportDate))} export.`);
-        action = price < marketPrice ? "Check current dealer adverts for the same trim and mileage before promoting the price."
-          : "Check current dealer adverts for the same trim and mileage before changing the price.";
+        action = price < marketPrice ? "Open the marketplace links and record three current cash prices for the same trim and similar mileage. Promote the price if the gap holds."
+          : "Bring three current cash prices for the same trim and similar mileage to sales. Agree a price and update each listing before boosting it.";
         score += Math.min(gap / marketPrice * 200, 36);
       }
     } else if (!price) {
@@ -129,5 +137,5 @@ export function rankStock(vehicles: StockVehicle[], listings: MarketListing[], t
 
   return ranked.sort((a, b) =>
     b.score - a.score || b.insight.age - a.insight.age || a.insight.key.localeCompare(b.insight.key)
-  ).slice(0, 5).map(row => row.insight);
+  ).slice(0, stockInsightLimit).map(row => row.insight);
 }
