@@ -15,6 +15,10 @@
     {
       "path": "/api/internal/sync/stock-insights-daily",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/internal/sync/search-demand-weekly",
+      "schedule": "10 7 * * 4"
     }
   ]
 }

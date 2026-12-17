@@ -1,6 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { rankStock } from "./insights";
+import { rankStock, stockInsightLimit, usedStock } from "./insights";
 import { fetchStockMarket } from "./market-feed";
 import { stockDate, type MarketCoverage, type StockInsight, type StockVehicle } from "./model";
 
@@ -20,7 +20,10 @@ export async function refreshStockInsights() {
   const { data: previous, error: previousError } = await reports.select("cards, coverage, generated_at")
     .eq("inventory_revision", inventory.revision).eq("report_date", day).maybeSingle<StockReport>();
   if (previousError) throw previousError;
-  if (previous && now.getTime() - Date.parse(previous.generated_at) < 10 * 60_000) {
+  const usedKeys = new Set(usedStock(inventory.vehicles).map(car => car.key));
+  const previousIsCurrent = previous?.cards.length === Math.min(stockInsightLimit, usedKeys.size)
+    && previous.cards.every(card => usedKeys.has(card.key));
+  if (previous && previousIsCurrent && now.getTime() - Date.parse(previous.generated_at) < 10 * 60_000) {
     return { status: "current" as const, cars: previous.cards.length, markets: previous.coverage.filter(source => source.state === "current").length };
   }
 

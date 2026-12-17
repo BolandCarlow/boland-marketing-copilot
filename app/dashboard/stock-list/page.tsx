@@ -1,6 +1,6 @@
 import { ArrowRight, CarFront, Clock3, ExternalLink, TrendingUp } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
-import { rankStock } from "@/lib/stock/insights";
+import { rankStock, stockInsightLimit, usedStock } from "@/lib/stock/insights";
 import { ageingThreshold, euro, marketplaces, stockAge, stockDate, vehicleName, type Marketplace, type StockInsight, type StockVehicle } from "@/lib/stock/model";
 import type { StockInventory, StockReport } from "@/lib/stock/store";
 import { EmptyState, MetricCard, PageHeader, SectionHeader, StatusBadge } from "../dashboard-ui";
@@ -12,7 +12,9 @@ const number = new Intl.NumberFormat("en-IE");
 
 function marketplaceLinks(car: StockVehicle): Record<Marketplace, string> {
   const slug = (value: string) => encodeURIComponent(value.toLowerCase().normalize("NFD").replace(/\p{Diacritic}/gu, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""));
-  const modelPath = `${slug(car.make)}/${slug(car.model)}`;
+  const make = slug(car.make);
+  const model = slug(car.model);
+  const modelPath = `${make}/${make === "mazda" && model === "3" ? "mazda3" : model}`;
   return {
     DoneDeal: `https://www.donedeal.ie/cars/${modelPath}`,
     Carzone: `https://www.carzone.ie/used-cars/${modelPath}`,
@@ -60,7 +62,10 @@ export default async function StockListPage() {
     : { data: null };
   const vehicles = inventory?.vehicles ?? [];
   const carByKey = new Map(vehicles.map(car => [car.key, car]));
-  const insights = report?.cards ?? rankStock(vehicles, [], today);
+  const usedKeys = new Set(usedStock(vehicles).map(car => car.key));
+  const saved = (report?.cards ?? []).filter(card => usedKeys.has(card.key));
+  const savedKeys = new Set(saved.map(card => card.key));
+  const insights = [...saved, ...rankStock(vehicles.filter(car => !savedKeys.has(car.key)), [], today)].slice(0, stockInsightLimit);
   const ageing = vehicles.filter(car => stockAge(car, today).days >= ageingThreshold).length;
   const carzoneDate = vehicles.find(car => car.carzone)?.carzone?.reportDate;
   const priced = vehicles.filter(car => car.askingPrice !== null).length;
@@ -80,7 +85,7 @@ export default async function StockListPage() {
         <MetricCard icon={TrendingUp} label="Vehicles with asking prices" value={number.format(priced)}/>
       </div> : null}
       <section className={styles.section} aria-label="Stock Marketing Insights">
-        <SectionHeader title="Stock Marketing Insights" description="Up to five cars to focus on each day."
+        <SectionHeader title="Stock Marketing Insights" description={`Up to ${stockInsightLimit} used cars to focus on each day.`}
           action={inventory ? <RefreshInsights/> : undefined}/>
         {inventory ? <>
           <div className={styles.marketStatus}>
@@ -96,12 +101,12 @@ export default async function StockListPage() {
             <p>{carzoneDate ? `Carzone export for ${carzoneDate}.` : report ? `Updated ${reportTime.format(new Date(report.generated_at))}.` : "Today’s shortlist is based on the uploaded stock."}
               {marketConnected ? " Price comparisons use advertised asking prices." : " Use the marketplace links to check comparable ads."}</p>
           </div>
-          <div className={styles.insightGrid}>
+          {insights.length ? <div className={styles.insightGrid}>
             {insights.map(insight => {
               const car = carByKey.get(insight.key);
               return car ? <VehicleInsight key={car.key} car={car} insight={insight}/> : null;
             })}
-          </div>
+          </div> : <EmptyState icon={CarFront} title="No used cars identified" description="Check the condition and odometer in the stock export."/>}
         </> : <EmptyState icon={CarFront} title="Upload your first stock list" description="Use a Carzone export or include asking price, stock age, model year, trim, mileage and equipment in your own file."/>}
       </section>
       {inventory ? <section className={styles.section} aria-label="Current stock">
