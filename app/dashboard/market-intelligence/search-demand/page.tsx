@@ -1,6 +1,7 @@
 import { BrainCircuit, Search, TrendingUp } from "lucide-react";
 import { getWeeklySearchDemand, type SearchSection } from "@/lib/search-demand";
 import { DataTable, EmptyState, SectionHeader } from "../../dashboard-ui";
+import { IrelandKeywordReport } from "./keyword-report";
 
 const date = new Intl.DateTimeFormat("en-IE", { dateStyle: "medium", timeZone: "Europe/Dublin" });
 const number = new Intl.NumberFormat("en-IE");
@@ -44,6 +45,7 @@ export default async function SearchDemandPage() {
   const { period, trends, google, ai } = await getWeeklySearchDemand();
   const dateRange = `${date.format(new Date(period.start))} to ${date.format(new Date(period.end))}`;
   return <>
+    <IrelandKeywordReport/>
     <section className="section card section-card" aria-label="Irish Google Trends">
       <SectionHeader title="Search Demand" description="Irish motoring trends, queries that surface Boland Carlow, and content ideas for Google and AI search."/>
       <h3>Google Trends in Ireland</h3>
