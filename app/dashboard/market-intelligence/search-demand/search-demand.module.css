@@ -1,0 +1,117 @@
+.report {
+  container-type: inline-size;
+}
+
+.source {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0 0 18px;
+}
+
+.themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 12px;
+}
+
+.theme {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.theme h3, .theme p, .keywords, .models {
+  margin: 0;
+}
+
+.theme p, .models {
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.keywords > div {
+  align-items: baseline;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  font-size: 13px;
+}
+
+.keywords dd {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.keywords dd span {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.models {
+  list-style: none;
+  padding: 0;
+}
+
+.models strong {
+  color: var(--text);
+}
+
+.compare {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 650;
+  margin-top: auto;
+  width: fit-content;
+}
+
+.growth {
+  background: var(--surface-muted);
+  border-left: 3px solid var(--accent);
+  font-size: 13px;
+  margin: 0 0 14px;
+  padding: 10px 12px;
+}
+
+.detail, .upload {
+  border-top: 1px solid var(--border);
+  margin-top: 18px;
+  padding-top: 16px;
+}
+
+.detail summary, .upload summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+  width: fit-content;
+}
+
+.detail[open] summary, .upload[open] summary {
+  margin-bottom: 12px;
+}
+
+.uploadControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.uploadControls input {
+  max-width: 100%;
+}
+
+.uploadStatus {
+  margin: 8px 0 0;
+}

@@ -1,4 +1,4 @@
-export function parseCsv(text: string, keepEmptyRows = false) {
+export function parseCsv(text: string, keepEmptyRows = false, delimiter = ",") {
   const values: string[][] = [];
   let row: string[] = [];
   let cell = "";
@@ -10,7 +10,7 @@ export function parseCsv(text: string, keepEmptyRows = false) {
         cell += character;
         index += 1;
       } else quoted = !quoted;
-    } else if (character === "," && !quoted) {
+    } else if (character === delimiter && !quoted) {
       row.push(cell.trim());
       cell = "";
     } else if ((character === "\n" || character === "\r") && !quoted) {
