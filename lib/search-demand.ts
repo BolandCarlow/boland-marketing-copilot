@@ -10,7 +10,14 @@ const weekSeconds = 604_800;
 type Period = { start: string; end: string };
 type SearchRow = { keys?: string[]; clicks?: number; impressions?: number };
 export type SearchSignal = { name: string; clicks: number; impressions: number };
-export type SearchSection = { state: "current" | "not-connected" | "unavailable"; rows: SearchSignal[] };
+type SearchFailure = "not-connected" | "access-required" | "configuration-required" | "unavailable";
+export type SearchSection = { state: "current" | SearchFailure; rows: SearchSignal[] };
+
+class SearchConsoleError extends Error {
+  constructor(readonly state: SearchFailure) {
+    super(state);
+  }
+}
 
 export function searchDemandPeriod(now = new Date()): Period {
   // Wait for Search Console's final data before using a full Monday–Sunday week.
@@ -35,32 +42,51 @@ const cachedTrends = unstable_cache(async (_week: string) => {
   const response = await fetch(trendsFeed, { signal: AbortSignal.timeout(6_000), cache: "no-store" });
   if (!response.ok) throw new Error("The Google Trends feed could not be reached.");
   return { terms: parseIrishTrends(await response.text()), checkedAt: new Date().toISOString() };
-}, ["search-demand-irish-trends-v1"], { revalidate: weekSeconds });
+}, ["search-demand-irish-trends-v2"], { revalidate: 86_400 });
 
 function searchConsoleConfig() {
-  const property = process.env.SEARCH_CONSOLE_PROPERTY;
-  const credentials = process.env.SEARCH_CONSOLE_SERVICE_ACCOUNT_JSON;
+  const property = process.env.SEARCH_CONSOLE_PROPERTY?.trim();
+  const credentials = process.env.SEARCH_CONSOLE_SERVICE_ACCOUNT_JSON?.trim();
   return property && credentials ? { property, credentials } : null;
 }
 
 async function searchConsoleAccessToken(credentials: string) {
-  const { client_email, private_key } = JSON.parse(credentials) as { client_email?: string; private_key?: string };
-  if (!client_email || !private_key) throw new Error("Search Console credentials are incomplete.");
-  const now = Math.floor(Date.now() / 1000);
-  const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
-  const assertion = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
-    iss: client_email, scope: "https://www.googleapis.com/auth/webmasters.readonly", aud: tokenUrl, iat: now, exp: now + 3600
-  })}`;
-  const signature = sign("RSA-SHA256", Buffer.from(assertion), private_key).toString("base64url");
+  let signedAssertion: string;
+  try {
+    const { client_email, private_key } = JSON.parse(credentials) as { client_email?: string; private_key?: string };
+    if (!client_email || !private_key) throw new Error("Incomplete service account.");
+    const now = Math.floor(Date.now() / 1000);
+    const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const assertion = `${encode({ alg: "RS256", typ: "JWT" })}.${encode({
+      iss: client_email, scope: "https://www.googleapis.com/auth/webmasters.readonly", aud: tokenUrl, iat: now, exp: now + 3600
+    })}`;
+    const signature = sign("RSA-SHA256", Buffer.from(assertion), private_key).toString("base64url");
+    signedAssertion = `${assertion}.${signature}`;
+  } catch {
+    throw new SearchConsoleError("configuration-required");
+  }
   const response = await fetch(tokenUrl, {
     method: "POST",
-    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${assertion}.${signature}` }),
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: signedAssertion }),
     signal: AbortSignal.timeout(6_000), cache: "no-store"
   });
-  if (!response.ok) throw new Error("Search Console authorization failed.");
+  if ([400, 401, 403].includes(response.status)) throw new SearchConsoleError("configuration-required");
+  if (!response.ok) throw new SearchConsoleError("unavailable");
   const { access_token } = await response.json() as { access_token?: string };
   if (!access_token) throw new Error("Search Console authorization returned no token.");
   return access_token;
+}
+
+async function reportFailure(response: Response): Promise<SearchFailure> {
+  if ([400, 401, 404].includes(response.status)) return "configuration-required";
+  if (response.status !== 403) return "unavailable";
+  const body = await response.json().catch(() => null) as {
+    error?: { errors?: { reason?: string }[]; details?: { reason?: string }[] };
+  } | null;
+  const reasons = [...(body?.error?.errors ?? []), ...(body?.error?.details ?? [])].map(item => item.reason ?? "");
+  if (reasons.some(reason => /quota|rate.?limit/i.test(reason))) return "unavailable";
+  if (reasons.some(reason => /service_disabled|accessNotConfigured|insufficientPermissions/i.test(reason))) return "configuration-required";
+  return "access-required";
 }
 
 async function searchConsoleReport(property: string, token: string, period: Period, scope: "overall" | "generativeAi") {
@@ -75,7 +101,7 @@ async function searchConsoleReport(property: string, token: string, period: Peri
     }),
     signal: AbortSignal.timeout(8_000), cache: "no-store"
   });
-  if (!response.ok) throw new Error("Search Console report could not be refreshed.");
+  if (!response.ok) throw new SearchConsoleError(await reportFailure(response));
   const data = await response.json() as { rows?: SearchRow[] };
   return (data.rows ?? []).flatMap(({ keys, clicks, impressions }) => {
     const name = keys?.[0]?.trim();
@@ -96,8 +122,8 @@ async function searchConsoleSection(period: Period, scope: "overall" | "generati
   if (!config) return { state: "not-connected", rows: [] };
   try {
     return { state: "current", rows: await cachedSearchConsole(config.property, period, scope) };
-  } catch {
-    return { state: "unavailable", rows: [] };
+  } catch (error) {
+    return { state: error instanceof SearchConsoleError ? error.state : "unavailable", rows: [] };
   }
 }
 
