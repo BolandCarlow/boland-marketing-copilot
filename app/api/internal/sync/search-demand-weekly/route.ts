@@ -8,8 +8,9 @@ export const maxDuration = 30;
 export async function GET(request: Request) {
   if (!hasValidScheduledSyncSecret(request)) return NextResponse.json({ error: "Unauthorized." }, { status: 401 });
   const { period, trends, google, ai } = await getWeeklySearchDemand();
-  const unavailable = !trends || google.state === "unavailable" || ai.state === "unavailable";
+  const unavailable = google.state !== "current" || ai.state !== "current";
   return NextResponse.json({
-    period, trends: trends ? "current" : "unavailable", searchConsole: google.state, googleAi: ai.state
+    period, trends: trends ? "current" : "unavailable", searchConsole: google.state, googleAi: ai.state,
+    searchQueryRows: google.rows.length, aiPageRows: ai.rows.length
   }, { status: unavailable ? 502 : 200 });
 }
