@@ -1,5 +1,6 @@
 import { BarChart3 } from "lucide-react";
 import Link from "next/link";
+import { buildIrishCarMarket } from "@/lib/irish-car-market";
 import { buildKeywordTargets, type KeywordMetric, type KeywordReport } from "@/lib/search-demand-keywords";
 import { createClient } from "@/lib/supabase/server";
 import { dateBefore, euro, stockDate } from "@/lib/stock/model";
@@ -24,8 +25,8 @@ function change(value: number | null) {
   return value == null ? "—" : `${value > 0 ? "+" : ""}${number.format(value)}%`;
 }
 
-function trendLink(keywords: KeywordMetric[]) {
-  const q = keywords.slice(0, 5).map(row => row.keyword).join(",");
+function trendLink(keywords: readonly string[]) {
+  const q = keywords.slice(0, 5).join(",");
   return `https://trends.google.com/trends/explore?${new URLSearchParams({ q, geo: "IE", date: "now 7-d" })}`;
 }
 
@@ -34,6 +35,55 @@ function MetricRows({ keywords }: { keywords: KeywordMetric[] }) {
     <th scope="row">{row.keyword}</th><td>{value(row.average)}</td><td>{value(row.latest)}</td>
     <td>{change(row.threeMonthChange)}</td><td>{change(row.yearChange)}</td>
   </tr>)}</tbody>;
+}
+
+type MarketRows = ReturnType<typeof buildIrishCarMarket>["models"];
+
+function MarketTable({ title, rows, latestMonth, franchiseLabel }: {
+  title: string; rows: MarketRows; latestMonth: string; franchiseLabel: string;
+}) {
+  return <DataTable label={title}>
+    <thead><tr><th>Search term</th><th>Avg. monthly</th><th>{latestMonth}</th><th>3-month change</th><th>Year over year</th></tr></thead>
+    <tbody>{rows.map(({ term, franchise, metric }) => <tr key={term}>
+      <th scope="row">{term}{franchise ? <small className="small"> · {franchiseLabel}</small> : null}</th>
+      <td>{value(metric?.average ?? null)}</td><td>{value(metric?.latest ?? null)}</td>
+      <td>{change(metric?.threeMonthChange ?? null)}</td><td>{change(metric?.yearChange ?? null)}</td>
+    </tr>)}</tbody>
+  </DataTable>;
+}
+
+function MarketBenchmark({ keywords, latestMonth }: { keywords: KeywordMetric[]; latestMonth: string }) {
+  const { brands, models, dealers, rising, comparisons } = buildIrishCarMarket(keywords);
+  return <div className={styles.detail}>
+    <SectionHeader title="Irish market and competitors" description={`${keywords.length} tracked search terms across car brands, models, dealerships and buying themes. Ranked by ${latestMonth} estimates.`}/>
+    {rising.length ? <div className={styles.growth}>
+      <strong>Rising rival models</strong>
+      <ul className={styles.models}>{rising.map(({ label, metric }) => <li key={label}>
+        {label} · {value(metric?.latest ?? null)} in {latestMonth} · {change(metric?.threeMonthChange ?? null)} over three months
+      </li>)}</ul>
+    </div> : null}
+    <div className={styles.themes}>
+      {comparisons.map(({ label, terms }) => <a className="button" key={label} href={trendLink(terms)} target="_blank" rel="noreferrer">
+        {label} · 7-day comparison
+      </a>)}
+    </div>
+    <details className={styles.detail} open>
+      <summary>Most searched models in Ireland</summary>
+      {models.length ? <MarketTable title="Irish Google searches for car models" rows={models.slice(0, 15)} latestMonth={latestMonth} franchiseLabel="Boland franchise"/>
+        : <p className="small">Upload the expanded Keyword Planner report to populate the model rankings.</p>}
+    </details>
+    <details className={styles.detail}>
+      <summary>Car brands in Ireland</summary>
+      <p className="small">One Ireland-qualified query per brand. Figures are estimates for those phrases.</p>
+      {brands.length ? <MarketTable title="Irish Google searches for brands" rows={brands} latestMonth={latestMonth} franchiseLabel="Boland franchise"/>
+        : <p className="small">The uploaded report has no Ireland-qualified brand figures yet.</p>}
+    </details>
+    <details className={styles.detail}>
+      <summary>Dealerships searched in Ireland</summary>
+      <p className="small">Searches from anywhere in Ireland for named Carlow and national dealerships. A dash means Google has supplied no figure for that term.</p>
+      <MarketTable title="Irish Google searches for named dealerships" rows={dealers} latestMonth={latestMonth} franchiseLabel="Your dealership"/>
+    </details>
+  </div>;
 }
 
 export async function IrelandKeywordReport() {
@@ -61,6 +111,8 @@ export async function IrelandKeywordReport() {
     <p className={styles.source}>Google Keyword Planner estimates for {month.format(new Date(report.period_start))} to {latestMonth}. Checked {date.format(new Date(report.checked_at))}.
       {inventory ? ` Stock uploaded ${date.format(new Date(inventory.uploaded_at))}.` : " Upload stock to see matching cars."} Google publishes estimates monthly and may group close variants.</p>
 
+    <MarketBenchmark keywords={report.keywords} latestMonth={latestMonth}/>
+
     <div className={styles.themes}>
       {recommendations.map(theme => <article key={theme.title} className={styles.theme}>
         <h3>{theme.title}</h3>
@@ -76,7 +128,7 @@ export async function IrelandKeywordReport() {
             <strong>{model.label}</strong> · {model.stockCount} in stock{model.priceFrom == null ? "" : ` · from ${euro.format(model.priceFrom)}`}
           </li>)}
         </ul> : <p className="small">No matching models in the uploaded stock list.</p>}
-        {theme.keywords.length ? <a className={styles.compare} href={trendLink(theme.keywords)} target="_blank" rel="noreferrer">Compare the last 7 days in Google Trends</a> : null}
+        {theme.keywords.length ? <a className={styles.compare} href={trendLink(theme.keywords.map(row => row.keyword))} target="_blank" rel="noreferrer">Compare the last 7 days in Google Trends</a> : null}
       </article>)}
     </div>
 
@@ -93,7 +145,7 @@ export async function IrelandKeywordReport() {
     </div>
 
     <details className={styles.detail}>
-      <summary>All tracked buying keywords</summary>
+      <summary>All {topKeywords.length} tracked keywords</summary>
       <DataTable label="Irish vehicle buying keyword estimates">
         <thead><tr><th>Keyword</th><th>Avg. monthly</th><th>{latestMonth}</th><th>3-month change</th><th>Year over year</th></tr></thead>
         <MetricRows keywords={topKeywords}/>

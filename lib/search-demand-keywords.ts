@@ -220,6 +220,5 @@ export function buildKeywordTargets(keywords: KeywordMetric[], stock: StockVehic
     }).slice(0, 3);
     return { title: theme.title, keywords, action: theme.action, modelTargets };
   });
-  const modelKeywords = new Set(models.map(model => normalize(model.metric.keyword)));
-  return { recommendations, shortlist, growth, topKeywords: ranked.filter(row => !modelKeywords.has(normalize(row.keyword))) };
+  return { recommendations, shortlist, growth, topKeywords: ranked };
 }
